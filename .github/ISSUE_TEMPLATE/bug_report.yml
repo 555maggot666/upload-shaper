@@ -1,0 +1,66 @@
+name: Bug report
+description: Something does not work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Issues are public. Remove user names, device names, titles, IDs,
+        host names, IP addresses and tokens from everything you paste.
+  - type: input
+    id: jellyfin-version
+    attributes:
+      label: Jellyfin version
+      placeholder: "12.2"
+    validations:
+      required: true
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Upload Shaper version
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: Client
+      description: App or browser and its version.
+      placeholder: Jellyfin Web in Firefox
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Installation and reverse proxy
+      description: >
+        How Jellyfin is installed, and which reverse proxy is in front of it
+        (or none). Say whether it is listed under Known proxies.
+      placeholder: Official Docker image, nginx listed under Known proxies
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happens
+      description: Steps to reproduce, what you expected and what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: Status output
+      description: >
+        Response of GET /UploadShaper/Status, taken while the problem shows
+        (see https://github.com/555maggot666/upload-shaper/blob/main/docs/api.md#authentication).
+        It contains user, device and title names: remove them first, also
+        the IDs in fields such as Key, UserId and ItemId.
+      render: json
+  - type: textarea
+    id: log
+    attributes:
+      label: Log (optional)
+      description: >
+        Jellyfin log lines that mention Upload Shaper or UploadShaper.
+        Remove personal data first.
+      render: text

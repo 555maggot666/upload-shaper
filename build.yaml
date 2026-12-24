@@ -1,0 +1,20 @@
+---
+name: "Upload Shaper"
+guid: "6f0d3a52-8c1e-4b7a-9d24-5e7b1c9a3f68"
+version: "1.0.0.0"
+targetAbi: "12.2.0.0"
+framework: "net10.0"
+owner: "555maggot666"
+overview: "Dynamic stream limits for remote streams"
+description: >
+  Gives each new remote stream the highest stream limit that fits into the free upload bandwidth,
+  optionally based on a measured upload value. Running streams are not changed. Direct downloads of remote
+  clients share one bandwidth budget, except for selected users. A bandwidth saver switches to fixed low limits, and
+  the active remote streams can be stopped from the configuration page. Streams that stay paused release their
+  bandwidth until they resume.
+category: "General"
+imageUrl: "https://raw.githubusercontent.com/555maggot666/upload-shaper/main/docs/images/catalog.png"
+artifacts:
+  - "Jellyfin.Plugin.UploadShaper.dll"
+changelog: >
+  First public release.

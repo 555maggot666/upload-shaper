@@ -1,0 +1,1881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Upload Shaper</title>
+</head>
+<body>
+<div id="UploadShaperConfigPage" data-role="page" data-title="Upload Shaper" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary us-page">
+            <style>
+                .us-page {
+                    --us-accent: #00a4dc;
+                    --us-border: rgba(128, 128, 128, .45);
+                    --us-free-border: #8a8a8a;
+                    --us-surface: rgba(128, 128, 128, .12);
+                    --us-warn-bg: rgba(255, 170, 0, .16);
+                    --us-warn-border: #ffb300;
+                    --us-err-bg: rgba(255, 82, 82, .14);
+                    --us-err-border: #ff5252;
+                    --us-err-text: #ff8a80;
+                    --us-sticky-bg: #101010;
+                    --us-hatch-warn: #ffb300;
+                    min-width: 0;
+                    max-width: 64rem;
+                    margin: 0 auto;
+                    color: inherit;
+                }
+                /* Light page background (detected by script): darker variants so text and focus ring keep their contrast. */
+                .us-page.us-light { --us-free-border: #666; --us-accent: #0077a3; --us-warn-border: #b26a00; --us-hatch-warn: #8a5200; --us-err-border: #c62828; --us-err-text: #c62828; }
+                .us-page *, .us-page *::before, .us-page *::after { box-sizing: border-box; }
+                .us-page [hidden] { display: none !important; }
+                .us-page h2 { margin: 0 0 .75rem; font-size: 1.25rem; }
+                .us-page p { margin: 0 0 .75rem; }
+                .us-muted { opacity: .78; }
+                .us-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+                .us-box { margin: 0 0 1rem; padding: .85rem 1rem; border: 1px solid; border-left-width: 6px; border-radius: .4rem; }
+                .us-box-warn { background: var(--us-warn-bg); border-color: var(--us-warn-border); }
+                .us-box-error { background: var(--us-err-bg); border-color: var(--us-err-border); }
+                .us-box strong { display: block; margin-bottom: .35rem; }
+                .us-box ul { margin: .35rem 0 0; padding-left: 1.2rem; }
+                .us-box li { margin: .2rem 0; overflow-wrap: anywhere; }
+
+                .us-section { margin: 0 0 1.5rem; padding: 1rem; border: 1px solid var(--us-border); border-radius: .5rem; background: var(--us-surface); }
+                .us-section .inputContainer, .us-section .checkboxContainer { margin-bottom: 1rem; }
+                .us-page input[type="text"], .us-page input[type="url"] { width: 100%; max-width: 20rem; min-height: 44px; }
+                .us-page input[type="url"] { max-width: 32rem; }
+                /* Neither the sticky bar below (including help and error text) nor the header above may cover a focused field. */
+                .us-page input, .us-page select, .us-page summary, .us-page .us-users .us-btn, .us-page .checkboxContainer, .us-page .us-error { scroll-margin-top: 6rem; scroll-margin-bottom: 20rem; }
+                .us-page .checkboxContainer label { min-height: 44px; display: flex; align-items: center; }
+                .us-page .fieldDescription { overflow-wrap: anywhere; }
+                .us-page [aria-invalid="true"] { border-color: var(--us-err-border) !important; }
+                .us-error { margin-top: .35rem; color: var(--us-err-text); font-weight: 600; overflow-wrap: anywhere; }
+
+                .us-btn { min-height: 44px; min-width: 44px; margin: 0; }
+                .us-btn[aria-disabled="true"] { opacity: .6; cursor: progress; }
+                .us-btn:disabled { opacity: .6; cursor: default; }
+                /* Users with unlimited downloads: select and Add, then the selected users. */
+                .us-users { max-width: 32rem; }
+                .us-user-add { display: flex; flex-wrap: wrap; gap: .5rem; }
+                .us-select { flex: 1 1 12rem; min-width: 0; max-width: 100%; min-height: 44px; padding: .5rem .6rem; font: inherit; font-size: 16px; color: inherit; background: var(--us-sticky-bg); border: 1px solid var(--us-free-border); border-radius: .25rem; }
+                .us-select:disabled { opacity: .6; }
+                .us-user-list { list-style: none; margin: .5rem 0 0; padding: 0; }
+                .us-user-list li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .35rem 0; border-bottom: 1px solid var(--us-border); }
+                .us-user-list span { min-width: 0; overflow-wrap: anywhere; }
+                .us-user-list .us-btn { flex: none; }
+                .us-page .us-users-state, .us-page .us-users-msg { margin: .5rem 0 0; overflow-wrap: anywhere; }
+                .us-page .us-users-msg:empty { margin: 0; }
+                .us-users-msg { font-weight: 600; }
+                .us-page .us-users-retry { margin-top: .5rem; }
+                .us-actions { position: sticky; bottom: 0; z-index: 2; margin: 0 -1rem -1rem; padding: .75rem 1rem max(.75rem, env(safe-area-inset-bottom)); background: var(--us-sticky-bg); border-top: 1px solid var(--us-border); border-radius: 0 0 .5rem .5rem; }
+                .us-actions .us-btn { width: 100%; }
+                .us-page .us-save-msg { margin: .5rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
+                .us-save-msg.us-is-error { color: var(--us-err-text); }
+
+                .us-status-head { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; margin-bottom: .75rem; }
+                .us-status-head h2 { margin: 0; }
+                .us-status-tools { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+                .us-page .us-stamp { margin: 0; font-variant-numeric: tabular-nums; }
+                .us-summary-line { font-size: 1.05rem; font-weight: 600; margin: 0 0 .5rem; overflow-wrap: anywhere; }
+                .us-summary-line:empty { display: none; }
+                .us-summary-line.us-is-error { color: var(--us-err-text); }
+                .us-state { padding: 1rem; border: 1px dashed var(--us-border); border-radius: .4rem; overflow-wrap: anywhere; }
+
+                /* Upload bar with legend and measurement line, stream cards below. */
+                .us-overview { margin: 0 0 .75rem; }
+                .us-page .us-scale { margin: 0 0 .5rem; font-size: .875rem; font-variant-numeric: tabular-nums; }
+                .us-bar { position: relative; margin: 0 0 .9rem; }
+                .us-bar-track { position: relative; height: 2.25rem; overflow: hidden; border-radius: .4rem; }
+                .us-seg { position: absolute; top: 0; bottom: 0; min-width: 2px; }
+                /* Every part differs by pattern or outline, not by colour alone. */
+                .us-k-streams { background: var(--us-accent); }
+                .us-k-other { background-color: var(--us-free-border); background-image: repeating-linear-gradient(90deg, transparent 0 3px, var(--us-sticky-bg) 3px 5px); }
+                .us-k-downloads { border: 2px solid var(--us-accent); background-image: radial-gradient(var(--us-accent) 1.5px, transparent 2px); background-size: 6px 6px; }
+                .us-k-available { border: 2px dashed var(--us-free-border); }
+                .us-k-reserve { border: 1px solid var(--us-free-border); background-image: repeating-linear-gradient(135deg, transparent 0 4px, var(--us-free-border) 4px 6px); }
+                .us-bar-over { position: absolute; top: 0; bottom: 0; right: 0; border: 2px solid var(--us-warn-border);
+                    background-image: repeating-linear-gradient(135deg, transparent 0 5px, var(--us-sticky-bg) 5px 6px, var(--us-hatch-warn) 6px 9px, var(--us-sticky-bg) 9px 10px); }
+                .us-capacity-mark { position: absolute; top: -.35rem; bottom: -.35rem; width: 4px; margin-left: -2px; border-radius: 2px; background: currentColor; box-shadow: 0 0 0 1px var(--us-sticky-bg); }
+                .us-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem 1rem; margin: 0; }
+                .us-legend > div { min-width: 0; }
+                .us-legend dt { display: flex; align-items: center; gap: .4rem; margin: 0; font-size: .875rem; overflow-wrap: anywhere; }
+                .us-legend dd { margin: 0 0 0 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+                .us-swatch { flex: none; width: 1rem; height: 1rem; border-radius: .2rem; }
+                .us-page .us-over { margin: 0 0 .75rem; padding: .6rem .8rem; border: 1px solid var(--us-warn-border); border-radius: .4rem; background: var(--us-warn-bg); font-weight: 600; overflow-wrap: anywhere; }
+                .us-page .us-downloads { margin: .9rem 0 0; font-size: .9rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+                .us-page .us-downloads.us-is-warn { padding: .6rem .8rem; border: 1px solid var(--us-warn-border); border-radius: .4rem; background: var(--us-warn-bg); font-weight: 600; }
+                /* Empty notes are invisible. */
+                .us-page .us-over:empty, .us-page .us-downloads:empty { margin: 0; padding: 0; border: 0; background: none; }
+                .us-page .us-meas { margin: 0 0 1rem; font-size: .9rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+                .us-page .us-meas.us-is-warn { padding: .6rem .8rem; border: 1px solid var(--us-warn-border); border-radius: .4rem; background: var(--us-warn-bg); font-weight: 600; }
+
+                .us-streams { list-style: none; margin: 0 0 .75rem; padding: 0; display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
+                .us-stream { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: .5rem .75rem; align-content: start; min-width: 0; padding: .85rem; border: 1px solid var(--us-border); border-radius: .5rem; background: var(--us-surface); }
+                .us-stream > .us-rate, .us-stream > .us-reason, .us-stream > .us-pause, .us-stream > .us-line, .us-stream > .us-nums { grid-column: 1 / -1; }
+                .us-cover { position: relative; display: flex; align-items: center; justify-content: center; width: 56px; height: 84px; aspect-ratio: 2 / 3; border: 1px solid var(--us-border); border-radius: .3rem; background: var(--us-surface); font-size: 1.5rem; font-weight: 700; }
+                .us-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+                .us-cover-missing img { display: none; }
+                .us-main { min-width: 0; }
+                .us-page .us-title { margin: 0; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+                .us-page .us-sub { margin: .15rem 0 0; font-size: .95rem; overflow-wrap: anywhere; }
+                .us-page .us-meta { margin: .4rem 0 0; font-size: .875rem; overflow-wrap: anywhere; }
+                .us-rate { min-width: 0; }
+                .us-rate-track { position: relative; height: .75rem; margin: 0 0 .4rem; border: 1px solid var(--us-border); border-radius: .4rem; background: var(--us-surface); overflow: hidden; }
+                .us-rate-fill, .us-rate-over, .us-rate-mark { position: absolute; top: 0; bottom: 0; }
+                .us-rate-fill { left: 0; background: var(--us-accent); }
+                .us-rate-over { background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--us-free-border) 3px 5px); }
+                .us-rate-mark { width: 3px; margin-left: -1.5px; background: currentColor; box-shadow: 0 0 0 1px var(--us-sticky-bg); }
+                .us-reason-label { margin-right: .35rem; font-size: .75rem; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; opacity: .78; }
+                .us-page .us-rate-text, .us-page .us-reason, .us-page .us-pause, .us-page .us-line { margin: 0; overflow-wrap: anywhere; }
+                .us-page .us-rate-text { font-size: .9rem; font-variant-numeric: tabular-nums; }
+                .us-page .us-line { font-size: .875rem; }
+                .us-page .us-pause { font-size: .9rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+                /* Inactive stream. No opacity on the whole card: on top of .us-muted the text would miss AA. */
+                .us-stream.us-inactive { border: 1px dashed var(--us-free-border); }
+                .us-inactive .us-cover { opacity: .55; filter: grayscale(1); }
+                .us-inactive .us-title, .us-inactive .us-sub { opacity: .78; }
+                .us-inactive .us-rate-fill { background: var(--us-free-border); }
+
+                /* Downloads below the streams, same cards with a label and two numbers side by side. */
+                .us-dl-section { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--us-border); }
+                .us-dl-section > :last-child { margin-bottom: 0; }
+                .us-page .us-badges { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0 0 .35rem; }
+                .us-badge { padding: 0 .4rem; border: 1px solid; border-radius: .25rem; font-size: .8rem; font-weight: 700; }
+                .us-page .us-user { margin: .4rem 0 0; font-size: 1.1rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+                .us-page .us-user + .us-meta { margin-top: .1rem; }
+                .us-nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem 1rem; margin: 0; font-variant-numeric: tabular-nums; }
+                .us-nums > div { min-width: 0; }
+                .us-nums dt { margin: 0; font-size: .875rem; }
+                .us-nums dd { margin: 0; font-size: 1.25rem; font-weight: 700; overflow-wrap: anywhere; }
+                .us-download .us-rate-track { margin: 0; }
+
+                /* Bandwidth saver: switch, note and stop button above everything else. */
+                .us-saver-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
+                .us-saver-grid > * { grid-column: 1 / -1; min-width: 0; }
+                .us-page .us-saver-grid .checkboxContainer { margin: 0; }
+                .us-saver-grid input:disabled + span, .us-saver-grid input[aria-disabled="true"] + span { opacity: .6; }
+                .us-page .us-saver-grid .us-error:empty { margin: 0; }
+                .us-page .us-saver-label { font-size: 1.125rem; font-weight: 700; }
+                .us-page .us-saver-hint, .us-page .us-stop-unread { margin: .25rem 0 0; font-size: .9rem; overflow-wrap: anywhere; }
+                .us-saver-note { margin-top: .5rem; overflow-wrap: anywhere; }
+                .us-page .us-saver-note p { margin: 0; }
+                .us-saver-note.us-is-on { padding: .6rem .8rem; border: 2px solid var(--us-accent); border-radius: .4rem; }
+                .us-saver-note.us-is-on #us-saver-text { font-weight: 700; }
+                .us-page .us-saver-note #us-saver-kept { margin-top: .35rem; }
+                .us-page .us-stop-box { margin-top: .75rem; }
+                /* Outlined: the switch is the primary control. */
+                .us-page button.us-stop { width: 100%; color: inherit; background: transparent; border: 1px solid var(--us-free-border); font-weight: 400; }
+                .us-page .us-stop-result { margin: .75rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
+                .us-page .us-stop-result:empty { margin: 0; }
+                .us-stop-result.us-is-warn { padding: .6rem .8rem; border: 1px solid var(--us-warn-border); border-radius: .4rem; background: var(--us-warn-bg); }
+                .us-stop-result.us-is-error { color: var(--us-err-text); }
+                .us-dialog { width: min(28rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); padding: 1rem; color: inherit; background: var(--us-sticky-bg); border: 1px solid var(--us-free-border); border-radius: .5rem; }
+                .us-dialog[open] { display: flex; flex-direction: column; }
+                .us-dialog::backdrop { background: rgba(0, 0, 0, .65); }
+                .us-stop-list { min-height: 0; overflow-y: auto; margin: 0 0 .75rem; padding: 0; list-style: none; }
+                .us-stop-list li { padding: .5rem 0; border-bottom: 1px solid var(--us-border); overflow-wrap: anywhere; }
+                .us-stop-list strong { display: block; }
+                .us-dialog-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+                .us-dialog-actions .us-btn { flex: 1 1 8rem; }
+                .us-details { margin: 0 0 1rem; }
+                .us-details summary { min-height: 44px; padding: .65rem 0; font-weight: 600; cursor: pointer; }
+                @media (min-width: 800px) {
+                    .us-actions { position: static; margin: 0; padding: 0; background: none; border: 0; }
+                    .us-actions .us-btn { width: auto; min-width: 12rem; }
+                    .us-section { padding: 1.25rem; }
+                    .us-legend { display: flex; flex-wrap: wrap; gap: .5rem 1.75rem; }
+                    .us-saver-grid { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; column-gap: 1rem; }
+                    .us-saver-grid .us-saver-switch { grid-column: 1; grid-row: 1; }
+                    .us-saver-grid .us-saver-hint { grid-column: 1; grid-row: 2; }
+                    .us-page .us-stop-box { grid-column: 2; grid-row: 1 / span 2; max-width: 22rem; margin: 0; }
+                    .us-page button.us-stop { width: auto; }
+                    .us-stop-box { text-align: right; }
+                }
+                .us-page :focus-visible { outline: 2px solid var(--us-accent); outline-offset: 2px; }
+                @media (prefers-reduced-motion: reduce) {
+                    .us-page *, .us-page *::before, .us-page *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+                }
+            </style>
+
+            <p class="us-muted">Gives every new remote stream a limit that matches its source bitrate and the available upload. Direct downloads share one bandwidth budget. Streams and downloads on the local network are not limited.</p>
+
+            <section id="us-saver-section" class="us-section us-saver-grid" aria-label="Bandwidth saver" tabindex="-1">
+                <div class="checkboxContainer us-saver-switch">
+                    <label class="emby-checkbox-label">
+                        <input id="us-saver" type="checkbox" is="emby-checkbox" role="switch" aria-describedby="us-saver-hint" disabled />
+                        <span class="us-saver-label">Bandwidth saver</span>
+                    </label>
+                </div>
+                <p id="us-saver-hint" class="us-saver-hint us-muted" hidden></p>
+                <div id="us-saver-note" class="us-saver-note" hidden>
+                    <p id="us-saver-text"></p>
+                    <p id="us-saver-kept"></p>
+                </div>
+                <div id="us-saver-error" class="us-error" role="alert"></div>
+                <div class="us-stop-box">
+                    <button id="us-stop" type="button" is="emby-button" class="emby-button us-btn us-stop" aria-describedby="us-stop-unread" disabled><span>Stop active streams</span></button>
+                    <p id="us-stop-unread" class="us-stop-unread" hidden></p>
+                </div>
+                <p id="us-stop-result" class="us-stop-result" role="status" tabindex="-1"></p>
+                <dialog id="us-stop-dialog" class="us-dialog" aria-labelledby="us-stop-title">
+                    <h2 id="us-stop-title">Stop active streams?</h2>
+                    <ul id="us-stop-list" class="us-stop-list" aria-label="Streams to stop"></ul>
+                    <p id="us-stop-empty" hidden></p>
+                    <p class="us-muted">Local playback is not stopped.</p>
+                    <div class="us-dialog-actions">
+                        <button id="us-stop-cancel" type="button" is="emby-button" class="raised emby-button us-btn" autofocus><span>Cancel</span></button>
+                        <button id="us-stop-confirm" type="button" is="emby-button" class="raised button-submit emby-button us-btn"><span>Stop streams</span></button>
+                    </div>
+                </dialog>
+            </section>
+
+            <div id="us-config-errors" class="us-box us-box-error" role="alert" hidden></div>
+            <div id="us-warnings" class="us-box us-box-warn" role="alert" hidden></div>
+            <!-- No role="alert": the cause is announced once by #us-announce, and the box holds a button. -->
+            <div id="us-load-error" class="us-box us-box-warn" hidden></div>
+
+            <section class="us-section" aria-labelledby="us-status-title">
+                <div class="us-status-head">
+                    <h2 id="us-status-title">Active streams</h2>
+                    <div class="us-status-tools">
+                        <p id="us-stamp" class="us-stamp us-muted"></p>
+                        <button id="us-refresh" type="button" is="emby-button" class="raised emby-button us-btn">
+                            <span>Refresh</span>
+                        </button>
+                    </div>
+                </div>
+                <p id="us-summary" class="us-summary-line"></p>
+                <p id="us-announce" class="us-sr" role="status"></p>
+                <div id="us-status" aria-busy="true">
+                    <div id="us-overview" class="us-overview" hidden>
+                        <p id="us-scale" class="us-scale us-muted"></p>
+                        <div id="us-bar" class="us-bar" role="img">
+                            <div class="us-bar-track">
+                                <span id="us-s-streams" class="us-seg us-k-streams"></span>
+                                <span id="us-s-downloads" class="us-seg us-k-downloads"></span>
+                                <span id="us-s-other" class="us-seg us-k-other"></span>
+                                <span id="us-s-available" class="us-seg us-k-available"></span>
+                                <span id="us-s-reserve" class="us-seg us-k-reserve"></span>
+                                <span id="us-s-over" class="us-bar-over" hidden></span>
+                            </div>
+                            <span id="us-mark" class="us-capacity-mark" hidden></span>
+                        </div>
+                        <dl class="us-legend">
+                            <div><dt><span class="us-swatch us-k-streams" aria-hidden="true"></span>Streams</dt><dd id="us-v-streams"></dd></div>
+                            <div id="us-l-downloads"><dt><span class="us-swatch us-k-downloads" aria-hidden="true"></span>Downloads</dt><dd id="us-v-downloads"></dd></div>
+                            <div><dt><span class="us-swatch us-k-other" aria-hidden="true"></span>Other upload</dt><dd id="us-v-other"></dd></div>
+                            <div><dt><span class="us-swatch us-k-available" aria-hidden="true"></span>Free</dt><dd id="us-v-available"></dd></div>
+                            <div><dt><span class="us-swatch us-k-reserve" aria-hidden="true"></span>Safety reserve</dt><dd id="us-v-reserve"></dd></div>
+                        </dl>
+                        <p id="us-downloads" class="us-downloads"></p>
+                    </div>
+                    <p id="us-over" class="us-over"></p>
+                    <p id="us-meas" class="us-meas" hidden></p>
+                    <ul id="us-streams" class="us-streams" aria-label="Streams" hidden></ul>
+                    <div id="us-state" class="us-state">Loading status…</div>
+                    <div id="us-dl-section" class="us-dl-section" hidden>
+                        <h2 id="us-dl-title">Active downloads</h2>
+                        <ul id="us-dl-cards" class="us-streams" aria-labelledby="us-dl-title" hidden></ul>
+                        <p id="us-dl-empty" class="us-state">No active downloads.</p>
+                    </div>
+                </div>
+            </section>
+
+            <form id="UploadShaperConfigForm" class="us-section" novalidate aria-labelledby="us-settings-title">
+                <h2 id="us-settings-title">Settings</h2>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="us-enabled" name="Enabled" type="checkbox" is="emby-checkbox" aria-describedby="us-enabled-help" />
+                        <span>Enable plugin</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription" id="us-enabled-help">When disabled, streams and downloads are not limited.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="us-capacity">Upload capacity (Mbps)</label>
+                    <input id="us-capacity" name="UploadCapacityMbps" type="text" inputmode="decimal" autocomplete="off" is="emby-input" aria-describedby="us-capacity-help us-capacity-err" />
+                    <div class="fieldDescription" id="us-capacity-help">Total upload bandwidth of your connection.</div>
+                    <div class="us-error" id="us-capacity-err" hidden></div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="us-reserve">Safety reserve (Mbps)</label>
+                    <input id="us-reserve" name="SafetyReserveMbps" type="text" inputmode="decimal" autocomplete="off" is="emby-input" aria-describedby="us-reserve-help us-reserve-err" />
+                    <div class="fieldDescription" id="us-reserve-help">Bandwidth that is kept free for other traffic.</div>
+                    <div class="us-error" id="us-reserve-err" hidden></div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="us-limits">Stream limits (Mbps, comma-separated)</label>
+                    <input id="us-limits" name="LimitsMbps" type="text" inputmode="text" autocomplete="off" is="emby-input" aria-describedby="us-limits-help us-limits-err" />
+                    <div class="fieldDescription" id="us-limits-help">New remote streams get one of these limits. Separate values with a comma and a space: 10, 6, 4. Use a decimal point: 7.5.</div>
+                    <div class="us-error" id="us-limits-err" hidden></div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="us-dl-limit" name="LimitDownloads" type="checkbox" is="emby-checkbox" aria-describedby="us-dl-limit-help" />
+                        <span>Limit direct downloads</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription" id="us-dl-limit-help">Direct downloads share one bandwidth budget. Active streams have priority. The bandwidth saver limits downloads even when this is off.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="us-dl-min">Minimum for all downloads (Mbps)</label>
+                    <input id="us-dl-min" name="DownloadMinMbps" type="text" inputmode="decimal" autocomplete="off" is="emby-input" aria-describedby="us-dl-min-help us-dl-min-err" />
+                    <div class="fieldDescription" id="us-dl-min-help">Downloads keep this bandwidth even when streams need more.</div>
+                    <div class="us-error" id="us-dl-min-err" hidden></div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="us-dl-max">Maximum for all downloads (Mbps)</label>
+                    <input id="us-dl-max" name="DownloadMaxMbps" type="text" inputmode="decimal" autocomplete="off" is="emby-input" aria-describedby="us-dl-max-err" />
+                    <div class="us-error" id="us-dl-max-err" hidden></div>
+                </div>
+
+                <div class="inputContainer us-users">
+                    <label class="inputLabel inputLabelUnfocused" for="us-dl-users">Users with unlimited downloads</label>
+                    <div class="us-user-add">
+                        <select id="us-dl-users" class="us-select" aria-describedby="us-dl-users-help" disabled><option value="">Select a user</option></select>
+                        <button id="us-dl-users-add" type="button" is="emby-button" class="raised emby-button us-btn" disabled><span>Add</span></button>
+                    </div>
+                    <p id="us-dl-users-announce" class="us-users-msg" role="status"></p>
+                    <button id="us-dl-users-retry" type="button" is="emby-button" class="raised emby-button us-btn us-users-retry" hidden><span>Try again</span></button>
+                    <div class="fieldDescription" id="us-dl-users-help">These users always download at full speed, also in bandwidth saver mode. This can reduce the quality of new streams.</div>
+                    <ul id="us-dl-users-list" class="us-user-list" aria-label="Users with unlimited downloads" hidden></ul>
+                    <p id="us-dl-users-state" class="us-users-state">Loading users…</p>
+                </div>
+
+                <details id="us-saver-settings" class="us-details">
+                    <summary>Bandwidth saver settings</summary>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="us-saver-stream">Limit per new stream (Mbps)</label>
+                        <input id="us-saver-stream" name="BandwidthSaverStreamMbps" type="text" inputmode="decimal" autocomplete="off" is="emby-input" aria-describedby="us-saver-stream-help us-saver-stream-err" />
+                        <div class="fieldDescription" id="us-saver-stream-help">Every new remote stream gets this limit while the bandwidth saver is on.</div>
+                        <div class="us-error" id="us-saver-stream-err" hidden></div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="us-saver-pool">Download pool (Mbps)</label>
+                        <input id="us-saver-pool" name="BandwidthSaverDownloadMbps" type="text" inputmode="decimal" autocomplete="off" is="emby-input" aria-describedby="us-saver-pool-help us-saver-pool-err" />
+                        <div class="fieldDescription" id="us-saver-pool-help">All limited downloads share this while the bandwidth saver is on.</div>
+                        <div class="us-error" id="us-saver-pool-err" hidden></div>
+                    </div>
+                </details>
+
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="us-url">Measurement URL (optional)</label>
+                    <input id="us-url" name="MeasurementUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" is="emby-input" aria-describedby="us-url-help us-url-err" />
+                    <div class="fieldDescription" id="us-url-help">JSON source for the current upload. Leave empty to calculate from active streams and downloads only.<br>Expected: {"upload_mbits": 12.4, "last_update": 1760000000}</div>
+                    <div class="us-error" id="us-url-err" hidden></div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="us-window">Averaging window (seconds)</label>
+                    <input id="us-window" name="AveragingWindowSeconds" type="text" inputmode="numeric" autocomplete="off" is="emby-input" aria-describedby="us-window-help us-window-err" />
+                    <div class="fieldDescription" id="us-window-help">The measured upload is averaged over this period.</div>
+                    <div class="us-error" id="us-window-err" hidden></div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="us-grace">Grace period (seconds)</label>
+                    <input id="us-grace" name="GraceSeconds" type="text" inputmode="numeric" autocomplete="off" is="emby-input" aria-describedby="us-grace-help us-grace-err" />
+                    <div class="fieldDescription" id="us-grace-help">How long a limit stays reserved after playback ends. If the client disconnects without stopping playback, the limit stays reserved for at least 30 seconds.</div>
+                    <div class="us-error" id="us-grace-err" hidden></div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="us-paused">Release paused streams after (minutes)</label>
+                    <input id="us-paused" name="ReleasePausedAfterMinutes" type="text" inputmode="numeric" autocomplete="off" is="emby-input" aria-describedby="us-paused-help us-paused-err" />
+                    <div class="fieldDescription" id="us-paused-help">A stream paused for this long no longer reserves bandwidth. It gets its old limit back when it resumes. 0 = never.</div>
+                    <div class="us-error" id="us-paused-err" hidden></div>
+                </div>
+
+                <div class="us-actions">
+                    <button id="us-save" type="submit" is="emby-button" class="raised button-submit block emby-button us-btn">
+                        <span>Save</span>
+                    </button>
+                    <p id="us-save-msg" class="us-save-msg" role="status" aria-live="polite" hidden></p>
+                </div>
+            </form>
+        </div>
+
+        <script type="text/javascript">
+            (function () {
+                'use strict';
+
+                var PLUGIN_ID = '6f0d3a52-8c1e-4b7a-9d24-5e7b1c9a3f68';
+                var MAX_MBPS = 100000;
+                var MAX_GRACE = 86400;
+                var page = document.getElementById('UploadShaperConfigPage');
+                var statusSeq = 0;
+                var saving = false;
+
+                function $(id) { return page.querySelector('#' + id); }
+
+                function make(tag, cls, text) {
+                    var e = document.createElement(tag);
+                    if (cls) { e.className = cls; }
+                    if (text !== undefined && text !== null) { e.textContent = text; }
+                    return e;
+                }
+
+                function fmt(n) {
+                    return Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+                }
+
+                // Error text for an ApiClient error object (with status) or a network error (without status).
+                function failText(err, what) {
+                    var st = err && err.status;
+                    if (err && err.timeout) { return what + ': the server is not responding.'; }
+                    if (err && (err.render || err.name === 'SyntaxError')) { return what + ': the server response could not be processed.'; }
+                    if (st === 401 || st === 403) { return what + ': administrator rights are required.'; }
+                    return st ? what + ' (HTTP ' + st + ').' : what + ': no connection to the server.';
+                }
+
+                // No answer (timeout, connection lost): the server may have done it nevertheless.
+                function noAnswer(err) {
+                    return !err || !!err.timeout || (!err.status && !err.render && err.name !== 'SyntaxError');
+                }
+
+                function actionFailText(err, what, check) {
+                    return noAnswer(err) ? 'No answer from the server. Check ' + check + '.' : failText(err, what);
+                }
+
+                // Rejects with { timeout: true } after STATUS_TIMEOUT_MS; Promise.race drops a late answer.
+                function withTimeout(request) {
+                    var timer, timeout = new Promise(function (resolve, reject) {
+                        timer = setTimeout(function () { reject({ timeout: true }); }, STATUS_TIMEOUT_MS);
+                    });
+                    return Promise.race([request, timeout]).finally(function () { clearTimeout(timer); });
+                }
+
+                // Mark errors while processing a response so they are not reported as connection errors.
+                function process(fn, arg) {
+                    try { fn(arg); } catch (e) { throw { render: true, cause: e }; }
+                }
+
+                // Replace the content of a notice only when it changed (otherwise a screen reader announces role="alert" again).
+                function setBox(box, sig, build) {
+                    if (box.getAttribute('data-sig') === sig) { return; }
+                    box.setAttribute('data-sig', sig);
+                    box.textContent = '';
+                    if (sig) { build(box); }
+                    box.hidden = !sig;
+                }
+
+                // ---------- Theme ----------
+
+                function parseRgb(c) {
+                    var m = /^rgba?\(\s*(\d+(?:\.\d+)?)[,\s]+(\d+(?:\.\d+)?)[,\s]+(\d+(?:\.\d+)?)(?:[,\s/]+(\d*\.?\d+%?))?\s*\)$/.exec(c || '');
+                    if (!m) { return null; }
+                    var a = m[4] === undefined ? 1 : (/%$/.test(m[4]) ? parseFloat(m[4]) / 100 : parseFloat(m[4]));
+                    return { r: +m[1], g: +m[2], b: +m[3], a: a };
+                }
+
+                function luminance(c) {
+                    var f = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+                    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+                }
+
+                // First (almost) opaque background in the parent chain. Without one the text colour decides:
+                // light text -> dark ground, dark text -> light ground.
+                function detectBackground() {
+                    for (var el = page; el; el = el.parentElement) {
+                        var c = parseRgb(getComputedStyle(el).backgroundColor);
+                        if (c && c.a >= 0.9) { return c; }
+                    }
+                    var text = parseRgb(getComputedStyle(page).color);
+                    return text && luminance(text) < 0.3 ? { r: 255, g: 255, b: 255 } : { r: 16, g: 16, b: 16 };
+                }
+
+                function applyTheme() {
+                    var root = page.querySelector('.us-page');
+                    var bg = detectBackground();
+                    root.style.setProperty('--us-sticky-bg', 'rgb(' + Math.round(bg.r) + ',' + Math.round(bg.g) + ',' + Math.round(bg.b) + ')');
+                    root.classList.toggle('us-light', luminance(bg) > 0.2);
+                }
+
+                // ---------- Form ----------
+
+                function listToText(list) {
+                    return (list || []).join(', ');
+                }
+
+                function orEmpty(v) { return v === undefined || v === null ? '' : String(v); }
+
+                var CAPACITY_FIELDS = { 'us-dl-min': 'DownloadMinMbps', 'us-dl-max': 'DownloadMaxMbps',
+                    'us-saver-stream': 'BandwidthSaverStreamMbps', 'us-saver-pool': 'BandwidthSaverDownloadMbps' };
+                var unset = {};   // ids of the fields above that were never set: they follow the capacity and are saved as unset
+
+                // Same defaults as ConfigValidator. Without a usable capacity the uncapped ones show.
+                function followCapacity() {
+                    var capacity = parseNum($('us-capacity').value);
+                    if (!(capacity > 0)) { capacity = Infinity; }
+                    function follow(id, value) { if (unset[id]) { $(id).value = String(value); } }
+                    follow('us-dl-max', Math.min(20, capacity));
+                    var max = parseNum($('us-dl-max').value);
+                    follow('us-dl-min', Math.min(4, max > 0 ? max : capacity));
+                    follow('us-saver-stream', Math.min(2.5, capacity));
+                    follow('us-saver-pool', Math.min(3, capacity));
+                }
+
+                function onFieldInput(e) {
+                    delete unset[e.target.id];   // typed by the user
+                    followCapacity();
+                }
+
+                function fillForm(cfg) {
+                    $('us-enabled').checked = cfg.Enabled !== false;
+                    $('us-capacity').value = orEmpty(cfg.UploadCapacityMbps);
+                    $('us-reserve').value = orEmpty(cfg.SafetyReserveMbps);
+                    $('us-limits').value = listToText(cfg.LimitsMbps);
+                    $('us-dl-limit').checked = cfg.LimitDownloads !== false;
+                    // Jellyfin leaves null values out.
+                    unset = {};
+                    Object.keys(CAPACITY_FIELDS).forEach(function (id) {
+                        var value = cfg[CAPACITY_FIELDS[id]];
+                        unset[id] = value === undefined || value === null;
+                        $(id).value = orEmpty(value);
+                    });
+                    followCapacity();
+                    $('us-url').value = orEmpty(cfg.MeasurementUrl);
+                    $('us-window').value = orEmpty(cfg.AveragingWindowSeconds);
+                    $('us-grace').value = orEmpty(cfg.GraceSeconds);
+                    $('us-paused').value = orEmpty(cfg.ReleasePausedAfterMinutes);
+                    selectedIds = (cfg.UnlimitedDownloadUserIds || []).map(idKey);
+                    renderUsers();
+                }
+
+                // ---------- Users with unlimited downloads ----------
+
+                var users = null;         // [{ Id, Name }] from the server, null = not loaded
+                var usersError = '';
+                var selectedIds = null;   // from the configuration, null = not loaded
+
+                // Ids are compared without braces, dashes and case: the file may be edited by hand.
+                function idKey(id) { return String(id).replace(/[{}-]/g, '').toLowerCase(); }
+
+                function isSelected(u) { return selectedIds.indexOf(idKey(u.Id)) >= 0; }
+
+                // Saved ids without a user (deleted) are not shown and dropped on the next save.
+                function renderUsers() {
+                    var select = $('us-dl-users'), add = $('us-dl-users-add'), list = $('us-dl-users-list'), state = $('us-dl-users-state');
+                    var ready = !!users && !!selectedIds;
+                    var chosen = ready ? users.filter(isSelected) : [];
+                    var open = ready ? users.filter(function (u) { return !isSelected(u); }) : [];
+
+                    var picked = select.value;
+                    select.textContent = '';
+                    select.appendChild(new Option('Select a user', ''));
+                    open.forEach(function (u) { select.appendChild(new Option(u.Name, u.Id)); });
+                    if (open.some(function (u) { return u.Id === picked; })) { select.value = picked; }
+                    select.disabled = add.disabled = !open.length;
+
+                    list.textContent = '';
+                    chosen.forEach(function (u) {
+                        var li = make('li'), remove = make('button', 'raised emby-button us-btn', 'Remove');
+                        remove.type = 'button';
+                        remove.setAttribute('aria-label', 'Remove ' + u.Name);
+                        remove.addEventListener('click', function () { removeUser(u); });
+                        li.append(make('span', null, u.Name), remove);
+                        list.appendChild(li);
+                    });
+                    list.hidden = !chosen.length;
+
+                    // A load error is shown in the message below the dropdown instead.
+                    var text = usersError ? '' : !ready ? 'Loading users…' : !chosen.length ? 'No users selected.' : !open.length ? 'All users are selected.' : '';
+                    setText(state, text);
+                    state.hidden = !text;
+                }
+
+                var PICK_FIRST = 'Select a user first.';
+
+                function setUsersMsg(text, isError) {
+                    var msg = $('us-dl-users-announce');
+                    setText(msg, text);
+                    msg.classList.toggle('us-error', !!isError);
+                }
+
+                function usersChanged(message) {
+                    renderUsers();
+                    clearSaveMsg();
+                    setUsersMsg(message);
+                }
+
+                function addUser() {
+                    var id = $('us-dl-users').value;
+                    var user = id && users.filter(function (u) { return u.Id === id; })[0];
+                    if (!user) { setUsersMsg(PICK_FIRST, true); $('us-dl-users').focus(); return; }
+                    selectedIds.push(idKey(id));
+                    usersChanged(user.Name + ' added. Save to apply.');
+                    // Nobody left to add: Add is disabled now and would lose the focus.
+                    if ($('us-dl-users-add').disabled) {
+                        $('us-dl-users-list').querySelectorAll('button')[users.filter(isSelected).indexOf(user)].focus();
+                    }
+                }
+
+                function removeUser(user) {
+                    var index = users.filter(isSelected).indexOf(user);
+                    selectedIds = selectedIds.filter(function (k) { return k !== idKey(user.Id); });
+                    usersChanged(user.Name + ' removed. Save to apply.');
+                    var buttons = $('us-dl-users-list').querySelectorAll('button');
+                    (buttons[index] || buttons[index - 1] || $('us-dl-users')).focus();
+                }
+
+                // Ids to save. Null = no list: the saved ids stay as they are.
+                function userIdsToSave() {
+                    if (!users || !selectedIds) { return null; }
+                    return users.filter(isSelected).map(function (u) { return u.Id; });
+                }
+
+                // Name of a user picked in the dropdown but not added, '' = none.
+                function pendingUserName() {
+                    var select = $('us-dl-users');
+                    return select.value ? select.options[select.selectedIndex].text : '';
+                }
+
+                var loadingUsers = false;
+
+                function loadUsers() {
+                    if (loadingUsers) { return; }
+                    var retry = $('us-dl-users-retry');
+                    loadingUsers = true;
+                    users = null;   // saving with a stale list would drop saved ids
+                    retry.setAttribute('aria-disabled', 'true');
+                    if (usersError) {   // emptied, so that the same error is announced again
+                        usersError = '';
+                        setUsersMsg('');
+                    }
+                    renderUsers();
+                    withTimeout(ApiClient.getJSON(ApiClient.getUrl('UploadShaper/Users'))).then(function (list) {
+                        // A server always has a user: anything else must not count as "all users deleted".
+                        if (!Array.isArray(list) || !list.length) { throw { render: true }; }
+                        users = list;
+                    }).catch(function (err) {
+                        console.error('Upload Shaper: loading the users failed', err);
+                        usersError = failText(err, 'Could not load the users') + ' The saved selection stays unchanged.';
+                        setUsersMsg(usersError, true);
+                    }).then(function () {
+                        loadingUsers = false;
+                        retry.removeAttribute('aria-disabled');
+                        var focused = document.activeElement === retry;
+                        keepInPlace(function () {
+                            retry.hidden = !usersError;
+                            renderUsers();
+                        });
+                        // The retry button is gone.
+                        if (focused && retry.hidden && !$('us-dl-users').disabled) { $('us-dl-users').focus(); }
+                    });
+                }
+
+                function parseNum(s) {
+                    var t = String(s).trim().replace(',', '.');
+                    return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+                }
+
+                var NOT_A_NUMBER = 'Enter a number, for example 30 or 7.5.';
+
+                // Returns { values, error }.
+                function parseList(s) {
+                    // "7,5, 4" would silently become 7, 5 and 4.
+                    if (/\d,\d/.test(s) && /,\s/.test(String(s).trim())) {
+                        return { error: 'Mixed separators: use a decimal point (7.5) and separate values with ", ".' };
+                    }
+                    var parts = String(s).split(',');
+                    var values = [];
+                    for (var i = 0; i < parts.length; i++) {
+                        var p = parts[i].trim();
+                        if (p === '') { continue; }
+                        var n = parseNum(p);
+                        if (isNaN(n)) {
+                            return { error: '"' + p + '" is not a valid number. Use a decimal point (7.5) and separate values with commas.' };
+                        }
+                        if (!(n > 0)) { return { error: 'Each stream limit must be greater than 0 Mbps.' }; }
+                        if (n > MAX_MBPS) { return { error: 'Each stream limit must not exceed ' + fmt(MAX_MBPS) + ' Mbps.' }; }
+                        values.push(n);
+                    }
+                    if (!values.length) { return { error: 'Add at least one stream limit.' }; }
+                    return { values: values, error: null };
+                }
+
+                function sortedLimits(values) {
+                    var sorted = values.slice().sort(function (a, b) { return b - a; });
+                    return sorted.filter(function (v, i) { return i === 0 || v !== sorted[i - 1]; });
+                }
+
+                function isHttpUrl(s) {
+                    if (!/^https?:\/\//i.test(s)) { return false; }
+                    try { return !!new URL(s).host; } catch (e) { return false; }
+                }
+
+                // Same rules as ConfigValidator.
+                function validate() {
+                    var errors = {};
+                    var v = { enabled: $('us-enabled').checked };
+
+                    var capacity = parseNum($('us-capacity').value);
+                    if (isNaN(capacity)) {
+                        errors['us-capacity'] = NOT_A_NUMBER;
+                    } else if (!(capacity > 0)) {
+                        errors['us-capacity'] = 'Upload capacity must be greater than 0 Mbps.';
+                    } else if (capacity > MAX_MBPS) {
+                        errors['us-capacity'] = 'Upload capacity must not exceed ' + fmt(MAX_MBPS) + ' Mbps.';
+                    } else {
+                        v.capacity = capacity;
+                    }
+
+                    var reserve = parseNum($('us-reserve').value);
+                    if (isNaN(reserve)) {
+                        errors['us-reserve'] = NOT_A_NUMBER;
+                    } else if (!(reserve >= 0) || reserve >= (v.capacity === undefined ? Infinity : v.capacity)) {
+                        errors['us-reserve'] = 'Safety reserve must be 0 Mbps or more and lower than the upload capacity.';
+                    } else {
+                        v.reserve = reserve;
+                    }
+
+                    var limits = parseList($('us-limits').value);
+                    if (limits.error) {
+                        errors['us-limits'] = limits.error;
+                    } else {
+                        v.limits = sortedLimits(limits.values);
+                        if (v.capacity !== undefined && v.capacity < v.limits[v.limits.length - 1]) {
+                            errors['us-capacity'] = 'Upload capacity must not be lower than the lowest stream limit.';
+                        }
+                    }
+
+                    v.limitDownloads = $('us-dl-limit').checked;
+                    var dlMin = parseNum($('us-dl-min').value), dlMax = parseNum($('us-dl-max').value);
+                    var dlErrors = {};
+                    var maxPositive = dlMax * 1000000 >= 0.5;
+                    if (isNaN(dlMin)) {
+                        dlErrors['us-dl-min'] = NOT_A_NUMBER;
+                    } else if (!(dlMin * 1000000 >= 0.5)) {
+                        dlErrors['us-dl-min'] = 'Minimum must be greater than 0 Mbps.';
+                    } else if (maxPositive && dlMin > dlMax) {
+                        dlErrors['us-dl-min'] = 'Minimum must not exceed the maximum.';
+                    }
+                    if (isNaN(dlMax)) {
+                        dlErrors['us-dl-max'] = NOT_A_NUMBER;
+                    } else if (!maxPositive) {
+                        dlErrors['us-dl-max'] = 'Maximum must be greater than 0 Mbps.';
+                    } else if (dlMax > v.capacity) {
+                        dlErrors['us-dl-max'] = 'Maximum must not exceed the upload capacity.';
+                    }
+                    // Limit off: nothing to correct. A positive number is kept, its error shows once the limit is on again.
+                    if (v.limitDownloads) { Object.assign(errors, dlErrors); }
+                    v.dlMin = !unset['us-dl-min'] && dlMin * 1000000 >= 0.5 ? dlMin : null;
+                    v.dlMax = !unset['us-dl-max'] && maxPositive ? dlMax : null;
+
+                    [['us-saver-stream', 'Limit per new stream', 'saverStream'], ['us-saver-pool', 'Download pool', 'saverPool']].forEach(function (f) {
+                        var n = parseNum($(f[0]).value);
+                        if (isNaN(n)) {
+                            errors[f[0]] = NOT_A_NUMBER;
+                        } else if (!(n * 1000000 >= 0.5)) {
+                            errors[f[0]] = f[1] + ' must be greater than 0 Mbps.';
+                        } else if (n > v.capacity) {
+                            errors[f[0]] = f[1] + ' must not exceed the upload capacity.';
+                        }
+                        v[f[2]] = unset[f[0]] ? null : n;
+                    });
+
+                    v.url = $('us-url').value.trim();
+                    if (v.url && !isHttpUrl(v.url)) { errors['us-url'] = 'Measurement URL must be a valid http or https address.'; }
+
+                    var windowRaw = $('us-window').value.trim();
+                    v.window = Number(windowRaw);
+                    if (isNaN(parseNum(windowRaw))) {
+                        errors['us-window'] = NOT_A_NUMBER;
+                    } else if (!/^\d+$/.test(windowRaw) || v.window < 10 || v.window > 3600) {
+                        errors['us-window'] = 'Enter a whole number of seconds from 10 to 3600.';
+                    }
+
+                    var grace = parseNum($('us-grace').value);
+                    if (isNaN(grace)) {
+                        errors['us-grace'] = NOT_A_NUMBER;
+                    } else if (grace < 0) {
+                        errors['us-grace'] = 'Grace period must not be negative.';
+                    } else if (!Number.isInteger(grace) || grace > MAX_GRACE) {
+                        errors['us-grace'] = 'Enter a whole number of seconds from 0 to ' + MAX_GRACE + '.';
+                    } else {
+                        v.grace = grace;
+                    }
+
+                    var paused = parseNum($('us-paused').value);
+                    if (!Number.isInteger(paused) || paused < 0 || paused > 1440) {
+                        errors['us-paused'] = 'Enter a whole number of minutes from 0 to 1440.';
+                    } else {
+                        v.paused = paused;
+                    }
+                    return { errors: errors, values: v };
+                }
+
+                var FIELD_IDS = ['us-capacity', 'us-reserve', 'us-limits', 'us-dl-min', 'us-dl-max', 'us-saver-stream', 'us-saver-pool', 'us-url', 'us-window', 'us-grace', 'us-paused'];
+
+                function showFieldErrors(errors) {
+                    var first = null;
+                    FIELD_IDS.forEach(function (id) {
+                        var input = $(id), box = $(id + '-err');
+                        if (errors[id]) {
+                            box.textContent = errors[id];
+                            box.hidden = false;
+                            input.setAttribute('aria-invalid', 'true');
+                            var details = input.closest('details');
+                            if (details) { details.open = true; }   // a hidden field cannot be focused
+                            if (!first) { first = input; }
+                        } else {
+                            box.textContent = '';
+                            box.hidden = true;
+                            input.removeAttribute('aria-invalid');
+                        }
+                    });
+                    return first;
+                }
+
+                function setSaveMsg(text, isError, isSummary) {
+                    var m = $('us-save-msg');
+                    m.textContent = text;
+                    m.hidden = !text;
+                    m.classList.toggle('us-is-error', !!isError);
+                    m.classList.toggle('us-is-summary', !!isSummary);
+                }
+
+                function summaryText(count) {
+                    return 'Not saved: ' + count + (count === 1 ? ' field is invalid.' : ' fields are invalid.');
+                }
+
+                // After a change: re-check fields already marked as invalid (update or clear) and adjust the summary.
+                // New errors still appear only on save.
+                function refreshFieldErrors() {
+                    var errors = validate().errors;
+                    var count = 0;
+                    FIELD_IDS.forEach(function (id) {
+                        var input = $(id), box = $(id + '-err');
+                        if (input.getAttribute('aria-invalid') !== 'true') { return; }
+                        if (errors[id]) {
+                            box.textContent = errors[id];
+                            count++;
+                        } else {
+                            box.textContent = '';
+                            box.hidden = true;
+                            input.removeAttribute('aria-invalid');
+                        }
+                    });
+                    if ($('us-save-msg').classList.contains('us-is-summary')) {
+                        if (count) {
+                            var text = summaryText(count);
+                            if ($('us-save-msg').textContent !== text) { setSaveMsg(text, true, true); }
+                        } else {
+                            setSaveMsg('', false);
+                        }
+                    }
+                }
+
+                function setSaving(on) {
+                    saving = on;
+                    var b = $('us-save');
+                    b.setAttribute('aria-disabled', on ? 'true' : 'false');
+                    b.querySelector('span').textContent = on ? 'Saving…' : 'Save';
+                }
+
+                // ---------- Status ----------
+
+                var POLL_MS = 10000;
+                var STATUS_TIMEOUT_MS = 15000;
+                var pollTimer = null;
+                var inFlight = false;   // is a status request running?
+                var queued = false;     // an immediate reload was requested meanwhile
+                var shown = false;      // page is visible (viewshow/pageshow)
+                var hasData = false;    // at least one successful status
+                var failing = false;    // last request failed (log once per series)
+                var lastStamp = '';
+                var cards = new Map();  // Key -> <li>, kept between refreshes
+                var downloadCards = new Map();
+                var manualLoad = false; // the running request was asked for by the user
+                var announced = null;
+                var lastStatus = null;
+                var saverBusy = false;  // is a request of the bandwidth saver switch running?
+                var stopping = false;
+                var wantedSaver = null;  // position asked for by a switch request that failed
+                var unsettled = null;    // open result of the last stop: { owners: streams waited for (null = any), done: final text }
+                var UNREADABLE = 'The active streams cannot be read right now.';
+
+                function setStatusBusy(busy, quiet) {
+                    $('us-status').setAttribute('aria-busy', busy ? 'true' : 'false');
+                    if (quiet) { return; }
+                    var label = busy ? 'Loading…' : 'Refresh';
+                    [$('us-refresh'), page.querySelector('.us-retry')].forEach(function (b) {
+                        if (!b) { return; }
+                        b.setAttribute('aria-disabled', busy ? 'true' : 'false');
+                        setText(b.querySelector('span') || b, label);
+                    });
+                }
+
+                function setSummary(text, isError) {
+                    var line = $('us-summary');
+                    line.classList.toggle('us-is-error', !!isError);
+                    setText(line, text);
+                }
+
+                // Screen readers hear a change of the key (stream count, status, error) and every manual refresh, not each new measured value.
+                function announce(key, text) {
+                    if (key === announced && !manualLoad) { return; }
+                    announced = key;
+                    var a = $('us-announce');
+                    a.textContent = a.textContent === text ? text + '\u00a0' : text;   // a repeated text must still count as a change
+                }
+
+                function setStamp(on) {
+                    if (on) { lastStamp = new Date().toLocaleTimeString('en-GB', { hour12: false }); }
+                    $('us-stamp').textContent = lastStamp ? 'Last update: ' + lastStamp : '';
+                }
+
+                // Error box: invalid configuration and/or runtime error; with Enabled=false and no error there is only a neutral note (in the status).
+                function renderConfigErrors(s) {
+                    var list = (s && s.ConfigErrors) || [];
+                    var runtime = s && s.RuntimeError;
+                    var inactive = !!s && s.Active === false && s.Enabled !== false;
+                    var sig = list.length || runtime || inactive ? JSON.stringify([list, runtime || null]) : '';
+                    setBox($('us-config-errors'), sig, function (box) {
+                        box.appendChild(make('strong', null, s.Active === false ? 'The plugin is not active' : 'The plugin reports an error'));
+                        if (list.length) {
+                            box.appendChild(make('p', null, 'The saved configuration is invalid, so streams and downloads are not limited:'));
+                            var ul = make('ul');
+                            list.forEach(function (m) { ul.appendChild(make('li', null, m)); });
+                            box.appendChild(ul);
+                        }
+                        if (runtime) { box.appendChild(make('p', null, runtime)); }
+                        if (!list.length && !runtime) {
+                            box.appendChild(make('p', null, 'Jellyfin does not report a reason. Check the Jellyfin log.'));
+                        }
+                    });
+                }
+
+                function renderWarnings(list, highest) {
+                    list = list || [];
+                    setBox($('us-warnings'), list.length ? JSON.stringify([list, highest]) : '', function (box) {
+                        box.appendChild(make('strong', null, 'Jellyfin limits the bitrate below your highest stream limit'));
+                        box.appendChild(make('p', null, 'A user limit above 0 replaces the global limit for that user. Jellyfin uses the lower of the limit that applies and the client request. '
+                            + 'The plugin does not change these limits, so higher stream limits have no effect for the affected streams.'));
+                        var ul = make('ul');
+                        list.forEach(function (w) {
+                            var line = w.Kind === 'User'
+                                ? 'User "' + (w.Name || '?') + '": own limit ' + mbps(w.LimitMbps)
+                                : 'Global limit for users without their own limit (Dashboard, Playback, Streaming): ' + mbps(w.LimitMbps);
+                            ul.appendChild(make('li', null, line + ' · highest stream limit: ' + mbps(highest) + '.'));
+                        });
+                        box.appendChild(ul);
+                    });
+                }
+
+                // Shown at the top of the page: cause and a way to retry without scrolling down to the status.
+                function renderLoadFailure(cause) {
+                    var target = $('us-load-error');
+                    var focused = target.contains(document.activeElement);
+                    setBox(target, cause, function (box) {
+                        box.appendChild(make('strong', null, cause));
+                        box.appendChild(make('p', null, 'Until the status loads, it cannot be checked whether Jellyfin limits the bitrate below your highest stream limit.'));
+                        var retry = make('button', 'raised emby-button us-btn us-retry', 'Refresh');
+                        retry.type = 'button';
+                        retry.addEventListener('click', function () {
+                            if (retry.getAttribute('aria-disabled') !== 'true') { loadStatus(false); }
+                        });
+                        box.appendChild(retry);
+                    });
+                    if (focused) { target.querySelector('.us-retry').focus({ preventScroll: true }); }   // rebuilt for a new cause
+                }
+
+                function ago(iso) {
+                    var s = Math.round((Date.now() - Date.parse(iso)) / 1000);
+                    if (isNaN(s)) { return ''; }
+                    if (s < 5) { return 'just now'; }
+                    if (s < 60) { return s + '\u00a0s ago'; }
+                    var m = Math.floor(s / 60);
+                    if (m < 60) { return m + '\u00a0min ago'; }
+                    var h = Math.floor(m / 60);
+                    if (h < 24) { return h + '\u00a0h ' + (m % 60) + '\u00a0min ago'; }
+                    return Math.floor(h / 24) + '\u00a0d ago';
+                }
+
+                function num(v) { return typeof v === 'number' && isFinite(v) ? v : null; }
+
+                function setText(node, text) {
+                    if (node.textContent !== text) { node.textContent = text; }
+                }
+
+                function pct(x) { return (Math.max(0, x) * 100).toFixed(2) + '%'; }
+
+                function mbps(n) { return fmt(n) + '\u00a0Mbps'; }
+
+                // One sentence per reason, numbers as they were at start; an unknown reason gives none.
+                function reasonText(t) {
+                    if (t.Reason === 'AlreadyRunning') { return 'Already running. Limit not set by the plugin.'; }   // has no limit
+                    var limit = num(t.LimitMbps), src = num(t.SourceMbps), avail = num(t.AvailableAtStartMbps);
+                    if (limit === null || avail === null) { return ''; }
+                    var method = t.Playback && t.Playback.Method;
+                    switch (t.Reason) {
+                        case 'FitsSource':
+                            if (src === null) { return ''; }
+                            return (method === 'DirectPlay' || method === 'DirectStream' ? 'Original quality fits: ' : 'Source bitrate fits: ')
+                                + mbps(src) + ' required, ' + mbps(avail) + ' available.';
+                        case 'LimitedByAvailable': return 'Limited to ' + mbps(limit) + ': ' + mbps(avail) + ' available at start.';
+                        case 'BandwidthSaver': return 'Bandwidth saver: limited to ' + mbps(limit) + '.';
+                        case 'CappedAtHighest': return 'Capped at the highest limit of ' + mbps(limit) + '.';
+                        case 'MinimumApplied': return 'Minimum limit applied: only ' + mbps(avail) + ' available at start.';
+                        case 'BitrateUnknown': return 'Bitrate unknown: highest available limit applied (' + mbps(limit) + ', ' + mbps(avail) + ' available at start).';
+                        default: return '';
+                    }
+                }
+
+                // Without a matched session (null) nothing is shown, nothing is guessed.
+                function playbackText(p) {
+                    if (!p) { return ''; }
+                    if (p.Method === 'DirectPlay' || p.Method === 'DirectStream') { return 'Original'; }
+                    if (p.Method !== 'Transcode') { return ''; }
+                    if (p.VideoDirect === true) { return 'Transcoding (video unchanged)'; }
+                    var target = num(p.TargetMbps);
+                    return target === null ? 'Transcoding' : 'Transcoding to ' + mbps(target);
+                }
+
+                function titleParts(t) {
+                    var name = t.ItemName || '';
+                    if (!t.SeriesName) { return { title: name, sub: '' }; }
+                    var s = num(t.SeasonNumber), e = num(t.EpisodeNumber);
+                    var prefix = [s === null ? '' : 'S' + s, e === null ? '' : 'E' + e].filter(Boolean).join(' ');
+                    return { title: t.SeriesName, sub: [prefix, name].filter(Boolean).join(' · ') };
+                }
+
+                function metaText(t) {
+                    return [t.UserName, t.DeviceName, t.ClientName !== t.DeviceName ? t.ClientName : ''].filter(Boolean).join(' · ');
+                }
+
+                // Pending shows "starting" instead of "started … ago"; Releasing adds the countdown.
+                function lineText(t) {
+                    var parts = [playbackText(t.Playback)];
+                    var since = ago(t.SinceUtc);
+                    var verb = t.Reason === 'AlreadyRunning' ? 'detected ' : 'started ';
+                    parts.push(t.State === 'Pending' ? 'starting' : since && verb + since);
+                    var rel = num(t.ReleasingInSeconds);
+                    if (t.State === 'Releasing' || rel !== null) {
+                        var what = t.Reason === 'AlreadyRunning' ? 'reservation' : 'limit';   // an already running stream has no limit
+                        parts.push(rel === null ? what + ' release pending' : what + ' released in ' + Math.max(0, Math.round(rel)) + '\u00a0s');
+                    }
+                    var text = parts.filter(Boolean).join(' · ');
+                    return text.charAt(0).toUpperCase() + text.slice(1);
+                }
+
+                // How long a stream has been paused and what that means for its bandwidth; playing streams have no such line.
+                function pauseText(t) {
+                    var s = num(t.PausedForSeconds);
+                    var paused = s === null ? '' : 'Paused for ' + duration(s) + '.';
+                    if (t.State === 'Inactive') { return (paused + ' No bandwidth reserved.').trim(); }
+                    var after = num(lastStatus.ReleasePausedAfterMinutes);
+                    return paused && after > 0 ? paused + ' Bandwidth is released after ' + after + '\u00a0min.' : paused;
+                }
+
+                function coverUrl(t) {
+                    if (!t.ImageItemId) { return ''; }
+                    var opts = { type: 'Primary', tag: t.ImageTag || undefined, maxHeight: 168, quality: 80 };
+                    try {
+                        if (typeof ApiClient.getScaledImageUrl === 'function') { return ApiClient.getScaledImageUrl(t.ImageItemId, opts) || ''; }
+                        return ApiClient.getUrl('Items/' + encodeURIComponent(t.ImageItemId) + '/Images/Primary',
+                            { tag: opts.tag, maxHeight: opts.maxHeight, quality: opts.quality }) || '';
+                    } catch (e) {
+                        return '';
+                    }
+                }
+
+                // Cover, title and subtitle: the top of a stream or download card.
+                function createHead(li) {
+                    var cover = make('div', 'us-cover');
+                    var initial = make('span', 'us-cover-initial');
+                    initial.setAttribute('aria-hidden', 'true');
+                    cover.append(initial);
+
+                    var main = make('div', 'us-main');
+                    var title = make('p', 'us-title'), sub = make('p', 'us-sub');
+                    main.append(title, sub);
+                    li.append(cover, main);
+                    return { cover: cover, initial: initial, main: main, title: title, sub: sub, img: null, url: '' };
+                }
+
+                // Bar of a card: filled up to the limit, a mark at the limit, hatching above it.
+                function createTrack() {
+                    var track = make('div', 'us-rate-track');
+                    var fill = make('span', 'us-rate-fill'), over = make('span', 'us-rate-over'), mark = make('span', 'us-rate-mark');
+                    track.append(fill, over, mark);
+                    return { track: track, fill: fill, over: over, mark: mark };
+                }
+
+                // Returns whether the value is above the limit. Scale: larger of both plus 15 %.
+                function updateTrack(r, value, limit, tolerance) {
+                    var scale = Math.max(value || 0, limit || 0) * 1.15 || 1;
+                    var isOver = value !== null && limit !== null && value > limit * (1 + (tolerance || 0)) + 1e-9;
+                    r.fill.style.width = value === null || limit === null ? '0' : pct(Math.min(value, limit) / scale);
+                    r.over.hidden = !isOver;
+                    if (isOver) { r.over.style.left = pct(limit / scale); r.over.style.width = pct((value - limit) / scale); }
+                    r.mark.hidden = limit === null;
+                    if (limit !== null) { r.mark.style.left = pct(limit / scale); }
+                    return isOver;
+                }
+
+                function createStream() {
+                    var li = make('li', 'us-stream');
+                    var head = createHead(li);
+                    var meta = make('p', 'us-meta us-muted');
+                    head.main.append(meta);
+
+                    var rate = make('div', 'us-rate');
+                    var bar = createTrack();
+                    bar.track.setAttribute('role', 'img');
+                    var rateText = make('p', 'us-rate-text');
+                    rate.append(bar.track, rateText);
+
+                    var reason = make('p', 'us-reason'), pause = make('p', 'us-pause'), line = make('p', 'us-line us-muted');
+                    var reasonLabel = make('span', 'us-reason-label', 'At start:'), reasonText = make('span', 'us-reason-text');
+                    reason.append(reasonLabel, reasonText);
+                    li.append(rate, reason, pause, line);
+                    li._r = Object.assign(head, bar, { meta: meta, rateText: rateText, reason: reason, reasonLabel: reasonLabel, reasonText: reasonText, pause: pause, line: line });
+                    return li;
+                }
+
+                // The <img> is replaced only when the URL changes, otherwise the node stays (no reload).
+                function updateCover(r, t, title) {
+                    var url = coverUrl(t);
+                    if (url !== r.url) {
+                        if (r.img) { r.img.remove(); r.img = null; }
+                        r.url = url;
+                        r.cover.classList.remove('us-cover-missing');
+                        if (url) {
+                            var img = document.createElement('img');
+                            img.loading = 'lazy';
+                            img.decoding = 'async';
+                            img.width = 56;
+                            img.height = 84;
+                            img.addEventListener('error', function () { r.cover.classList.add('us-cover-missing'); });
+                            img.src = url;
+                            r.cover.appendChild(img);
+                            r.img = img;
+                        }
+                    }
+                    if (r.img && r.img.alt !== 'Cover: ' + title) { r.img.alt = 'Cover: ' + title; }
+                    if (url) { r.cover.removeAttribute('aria-hidden'); } else { r.cover.setAttribute('aria-hidden', 'true'); }
+                }
+
+                function updateHead(r, t) {
+                    var tp = titleParts(t), title = tp.title || 'Unknown title';
+                    setText(r.title, title);
+                    setText(r.sub, tp.sub);
+                    r.sub.hidden = !tp.sub;
+                    setText(r.initial, (tp.title.charAt(0) || '?').toUpperCase());
+                    updateCover(r, t, title);
+                }
+
+                function updateStream(li, t) {
+                    var r = li._r;
+                    var limit = num(t.LimitMbps), src = num(t.SourceMbps);
+                    updateHead(r, t);
+                    setText(r.meta, metaText(t));
+
+                    var isOver = updateTrack(r, src, limit);
+                    var parts = [src === null ? 'Source bitrate unknown' : 'Source ' + mbps(src)];
+                    if (limit !== null) { parts.push('Stream limit ' + mbps(limit)); }
+                    if (isOver) { parts.push('Source above limit'); }
+                    var reserved = num(t.ReservedMbps);
+                    if (limit === null && reserved > 0) { parts.push('Reserved ' + mbps(reserved)); }
+                    setText(r.rateText, parts.join(' · '));
+                    // Without a limit there is no bar; the text then has to be read itself.
+                    r.track.hidden = limit === null;
+                    if (limit === null) { r.rateText.removeAttribute('aria-hidden'); } else { r.rateText.setAttribute('aria-hidden', 'true'); }
+                    var label = parts.join(', ');
+                    if (r.track.getAttribute('aria-label') !== label) { r.track.setAttribute('aria-label', label); }
+
+                    var reason = reasonText(t);
+                    setText(r.reasonText, reason);
+                    r.reason.hidden = !reason;
+                    r.reasonLabel.hidden = t.Reason === 'BandwidthSaver' || t.Reason === 'AlreadyRunning' || reason.indexOf('at start') >= 0;
+                    var pause = pauseText(t);
+                    setText(r.pause, pause);
+                    r.pause.hidden = !pause;
+                    li.classList.toggle('us-inactive', t.State === 'Inactive');
+                    var line = lineText(t);
+                    setText(r.line, line);
+                    r.line.hidden = !line;
+                }
+
+                function userName(d) {
+                    if (/^[0-]+$/.test(d.UserId || '')) { return 'API key'; }
+                    return d.UserName || 'Unknown user';
+                }
+
+                function createDownload() {
+                    var li = make('li', 'us-stream us-download');
+                    var head = createHead(li);
+                    var badges = make('p', 'us-badges'), unlimited = make('span', 'us-badge', 'Unlimited');
+                    badges.append(make('span', 'us-badge', 'Download'), ' ', unlimited);
+                    head.main.prepend(badges);
+                    var user = make('p', 'us-user'), meta = make('p', 'us-meta us-muted');
+                    head.main.append(user, meta);
+
+                    var nums = make('dl', 'us-nums');
+                    var value = function (label) {
+                        var box = make('div'), dd = make('dd');
+                        box.append(make('dt', 'us-muted', label), dd);
+                        nums.append(box);
+                        return dd;
+                    };
+                    var speed = value('Speed'), budget = value('Budget');
+
+                    var rate = make('div', 'us-rate');
+                    rate.setAttribute('aria-hidden', 'true');   // the numbers above are text
+                    var bar = createTrack();
+                    rate.append(bar.track);
+
+                    var note = make('p', 'us-line', 'Uses bandwidth that other downloads leave free.');
+                    var line = make('p', 'us-line us-muted'), total = make('p', 'us-line');
+                    li.append(nums, rate, note, line, total);
+                    li._r = Object.assign(head, bar, { unlimited: unlimited, user: user, meta: meta, speed: speed, budget: budget,
+                        rate: rate, note: note, line: line, total: total });
+                    return li;
+                }
+
+                // user: the sums over all downloads of this user. No budget = this download is not limited.
+                function updateDownload(li, d, user) {
+                    var r = li._r, name = userName(d);
+                    updateHead(r, d);
+                    r.unlimited.hidden = !d.Unlimited;
+                    setText(r.user, name);
+                    var meta = [d.DeviceName, d.ClientName !== d.DeviceName ? d.ClientName : ''].filter(Boolean).join(' · ');
+                    setText(r.meta, meta);
+                    r.meta.hidden = !meta;
+
+                    var speed = num(d.RateMbps) || 0;
+                    var budget = d.Unlimited ? null : num(d.BudgetMbps);
+                    setText(r.speed, mbps(speed));
+                    setText(r.budget, d.Unlimited ? 'Unlimited' : budget === null ? 'Not limited' : mbps(budget));
+                    r.rate.hidden = budget === null;
+                    // A little above the budget is normal: no hatching and no note.
+                    r.note.hidden = !(budget !== null && updateTrack(r, speed, budget, 0.05));
+
+                    var progress = num(d.ProgressPercent), since = ago(d.SinceUtc);
+                    // Rounded down: 100 % only when everything was sent.
+                    var line = [progress === null ? '' : Math.floor(progress) + '\u00a0% downloaded', since && 'started ' + since].filter(Boolean).join(' · ');
+                    setText(r.line, line.charAt(0).toUpperCase() + line.slice(1));
+                    r.line.hidden = !line;
+
+                    var many = !!user && user.ActiveCount > 1;
+                    r.total.hidden = !many;
+                    if (many) {
+                        var share = d.Unlimited ? null : num(user.BudgetMbps);
+                        setText(r.total, name + ': ' + user.ActiveCount + ' downloads, ' + mbps(user.RateMbps) + ' in total'
+                            + (share === null ? '' : ' (budget ' + mbps(share) + ')'));
+                    }
+                }
+
+                // Matches the cards to the items: create new ones, remove vanished ones, restore the order by moving.
+                function syncCards(list, map, items, keyOf, create, update) {
+                    var used = new Set();
+                    var keys = items.map(function (t, i) {
+                        var k = keyOf(t);
+                        if (used.has(k)) { k += '#' + i; }
+                        used.add(k);
+                        return k;
+                    });
+                    map.forEach(function (li, key) {
+                        if (!used.has(key)) { li.remove(); map.delete(key); }
+                    });
+                    items.forEach(function (t, i) {
+                        var li = map.get(keys[i]);
+                        if (!li) { li = create(); map.set(keys[i], li); }
+                        update(li, t);
+                        var ref = list.children[i] || null;
+                        if (ref !== li) { list.insertBefore(li, ref); }
+                    });
+                }
+
+                function syncStreams(streams) {
+                    syncCards($('us-streams'), cards, streams, function (t) { return t.Key || (t.UserName + '|' + t.DeviceName); }, createStream, updateStream);
+                }
+
+                // d is null when there is nothing to report (plugin off or no data): the section is hidden then.
+                function renderDownloads(d) {
+                    var items = (d && d.Items) || [];
+                    var users = new Map(((d && d.Users) || []).map(function (u) { return [u.UserId, u]; }));
+                    syncCards($('us-dl-cards'), downloadCards, items, function (x) { return x.Key; }, createDownload,
+                        function (li, x) { updateDownload(li, x, users.get(x.UserId)); });
+                    $('us-dl-section').hidden = !d;
+                    $('us-dl-cards').hidden = !items.length;
+                    $('us-dl-empty').hidden = !!items.length;
+                }
+
+                function duration(s) {
+                    if (s < 60) { return s + '\u00a0s'; }
+                    if (s < 3600) { return Math.floor(s / 60) + '\u00a0min'; }
+                    return Math.floor(s / 3600) + '\u00a0h';
+                }
+
+                // Returns { text, warn } for the measurement line.
+                function measurementLine(m) {
+                    var fallback = ' Available is based on active streams and downloads only.';
+                    var age = num(m.AgeSeconds), avg = num(m.AverageMbps);
+                    switch (m.State) {
+                        case 'Valid':
+                            if (avg === null) { return { text: '', warn: false }; }
+                            return { text: 'Measured upload: ' + mbps(avg) + ' (' + m.WindowSeconds + '\u00a0s average)' + (age === null ? '' : ' · updated ' + duration(age) + ' ago'), warn: false };
+                        case 'NotConfigured': return { text: 'Upload measurement is not configured. Available is based on active streams and downloads only.', warn: false };
+                        case 'Waiting': return { text: 'Waiting for the first upload measurement.' + fallback, warn: false };
+                        case 'Stale': return { text: 'The last upload measurement is ' + (age === null ? 'too old.' : duration(age) + ' old.') + fallback, warn: true };
+                        case 'Unreachable': return { text: 'The upload measurement request failed. See the Jellyfin log.' + fallback, warn: true };
+                        case 'InvalidResponse': return { text: 'The upload measurement source returned unusable data.' + fallback, warn: true };
+                        default: return { text: '', warn: false };
+                    }
+                }
+
+                function downloadCount(n) { return n + (n === 1 ? ' active download' : ' active downloads'); }
+
+                // Not used and not reserve.
+                function freeMbps(u) {
+                    return Math.max(0, (num(u.CapacityMbps) || 0) - (num(u.SafetyReserveMbps) || 0) - (num(u.UsedMbps) || 0));
+                }
+
+                // The line below the legend: what all downloads may use now, and why.
+                function downloadLine(d, u, saver) {
+                    if (!d || num(d.MinMbps) === null) { return 'Download limit is off. Downloads count as other upload.'; }
+                    if (num(d.BudgetMbps) === null) { return 'Downloads are currently not limited. See the Jellyfin log.'; }
+                    var parts = ['Download budget: ' + mbps(d.BudgetMbps) + (saver ? ', fixed by the bandwidth saver.'
+                        : ' (minimum ' + fmt(d.MinMbps) + ', maximum ' + mbps(d.MaxMbps) + ').')];
+                    // A budget although failing: only single downloads could not be limited.
+                    if (d.Failing) { parts.unshift('Some downloads are currently not limited. See the Jellyfin log.'); }
+                    if (!saver) {
+                        if (d.TargetMbps < d.MaxMbps - 0.005) {
+                            var causes = [];
+                            if (u.StreamsMbps > 0.005) { causes.push(mbps(u.StreamsMbps) + ' reserved for active streams'); }
+                            if (u.OtherMbps > 0.005) { causes.push(mbps(u.OtherMbps) + ' used by other upload'); }
+                            parts.push(causes.length
+                                ? (d.TargetMbps <= d.MinMbps + 0.005 ? 'Minimum: ' : 'Reduced: ') + causes.join(', ') + '.'
+                                : 'Limited by upload capacity and safety reserve.');
+                        }
+                        if (d.BudgetMbps < d.TargetMbps - 0.005) { parts.push('Rising to ' + mbps(d.TargetMbps) + '.'); }
+                        var free = freeMbps(u);
+                        if (u.AvailableMbps > free + 0.005) {
+                            parts.push('New streams take priority: downloads can slow down to ' + mbps(d.MinMbps) + '.');
+                        } else if (u.AvailableMbps < free - 0.005) {
+                            parts.push(mbps(d.MinMbps) + ' stay reserved for downloads.');
+                        }
+                    }
+                    if ((d.Items || []).some(function (x) { return x.Unlimited; })) { parts.push('Unlimited downloads count as other upload.'); }
+                    return parts.join(' ');
+                }
+
+                // Upload bar, legend, notes, download budget and measurement line.
+                function renderUpload(u, d, saver) {
+                    var capacity = num(u.CapacityMbps) || 0, reserve = num(u.SafetyReserveMbps) || 0;
+                    var streams = num(u.StreamsMbps) || 0, other = num(u.OtherMbps) || 0, downloads = num(u.DownloadsMbps) || 0;
+                    var used = num(u.UsedMbps) || 0;
+                    var m = u.Measurement || {};
+                    var measured = m.State === 'Valid';
+                    // Without a measurement, unlimited downloads are still known.
+                    var otherKnown = measured || other > 0.005;
+                    // New streams may get more or less than this, see the summary and the download line.
+                    var free = freeMbps(u);
+                    // The reserve is visibly eaten up: only the part not yet used is drawn.
+                    var reserveFree = Math.min(reserve, Math.max(0, capacity - used));
+                    var reserveUsed = reserve - reserveFree;
+                    var overBy = used - capacity > 0.005 ? used - capacity : 0;
+                    var scale = Math.max(capacity, used) || 1;
+
+                    var at = 0;
+                    [['streams', streams], ['downloads', downloads], ['other', other], ['available', free], ['reserve', reserveFree]].forEach(function (p) {
+                        var seg = $('us-s-' + p[0]);
+                        seg.hidden = !(p[1] > 0.005);
+                        seg.style.left = pct(at / scale);
+                        seg.style.width = 'calc(' + pct(p[1] / scale) + ' - 2px)';
+                        at += Math.max(0, p[1]);
+                    });
+                    $('us-s-over').hidden = $('us-mark').hidden = !overBy;
+                    if (overBy) { $('us-s-over').style.left = $('us-mark').style.left = pct(capacity / scale); }
+
+                    setText($('us-scale'), 'Upload capacity ' + mbps(capacity));
+                    setText($('us-v-streams'), mbps(streams));
+                    $('us-l-downloads').hidden = !d || num(d.MinMbps) === null;
+                    setText($('us-v-downloads'), mbps(downloads));
+                    setText($('us-v-other'), otherKnown ? mbps(other) : 'Not measured');
+                    setText($('us-v-available'), mbps(free));
+                    setText($('us-v-reserve'), reserveUsed > 0.005 ? fmt(reserveFree) + ' of ' + mbps(reserve) + ' free' : mbps(reserve));
+
+                    // Over capacity means nothing is available, so every new stream gets the lowest limit (not with the saver).
+                    var overText = '';
+                    if (overBy) {
+                        overText = 'Over capacity by ' + mbps(overBy) + '.' + (saver ? '' : ' New streams get the lowest limit.');
+                    } else if (reserveUsed > 0.005) {
+                        overText = 'Safety reserve in use: ' + fmt(reserveUsed) + ' of ' + mbps(reserve) + '.';
+                    }
+                    setText($('us-over'), overText);
+                    setText($('us-downloads'), downloadLine(d, u, saver));
+                    $('us-downloads').classList.toggle('us-is-warn', !!(d && d.Failing));
+
+                    var parts = ['Streams ' + mbps(streams)];
+                    if (!$('us-l-downloads').hidden) { parts.push('downloads ' + mbps(downloads)); }
+                    parts.push(otherKnown ? 'other upload ' + mbps(other) : 'other upload not measured',
+                        'free ' + mbps(free), 'safety reserve ' + fmt(reserveFree) + ' of ' + mbps(reserve) + ' free');
+                    var barLabel = 'Upload capacity ' + mbps(capacity) + '. ' + parts.join(', ') + '.' + (overBy ? ' ' + overText : '');
+                    if ($('us-bar').getAttribute('aria-label') !== barLabel) { $('us-bar').setAttribute('aria-label', barLabel); }
+
+                    var line = measurementLine(m);
+                    setText($('us-meas'), line.text);
+                    $('us-meas').hidden = !line.text;
+                    $('us-meas').classList.toggle('us-is-warn', line.warn);
+                }
+
+                // Hides bar, notes and cards (plugin off or no data).
+                function hideOverview() {
+                    $('us-overview').hidden = true;
+                    $('us-meas').hidden = true;
+                    setText($('us-over'), '');
+                    $('us-streams').hidden = true;
+                }
+
+                // Note below the diagram, or its replacement (loading, no data, plugin off).
+                function setState(text) {
+                    var st = $('us-state');
+                    st.hidden = !text;
+                    setText(st, text);
+                }
+
+                // The status sits above the settings: when it changes height, a focused field or settings the user
+                // has scrolled to must not move. Not every browser anchors the scroll position itself.
+                function keepInPlace(render, arg) {
+                    var form = $('UploadShaperConfigForm'), anchor = document.activeElement;
+                    // Not the sticky Save button: it stays put while the settings move.
+                    var box = form.contains(anchor) && anchor !== $('us-save') && anchor.matches('input, select, button') && anchor.getBoundingClientRect();
+                    if (!box || box.bottom <= 0 || box.top >= window.innerHeight) {
+                        anchor = window.scrollY > 0 && form.getBoundingClientRect().top < window.innerHeight / 2 ? form : null;
+                    }
+                    var top = anchor && anchor.getBoundingClientRect().top;
+                    render(arg);
+                    var moved = anchor ? anchor.getBoundingClientRect().top - top : 0;
+                    if (Math.abs(moved) >= 1) { window.scrollBy(0, moved); }
+                }
+
+                // ---------- Bandwidth saver and stopping streams ----------
+
+                // Switch, note and stop button from a status. The switch is left alone while its request runs.
+                function renderSaver(s) {
+                    var saver = s.BandwidthSaver;   // left out as long as no configuration is applied
+                    var on = !!saver && saver.Enabled;
+                    var sw = $('us-saver');
+                    if (!saverBusy) {
+                        sw.disabled = !saver;
+                        sw.checked = on;
+                    }
+
+                    var running = (s.Streams || []).filter(function (t) { return t.State !== 'Releasing' && t.State !== 'Inactive'; });
+                    // Running streams that still have the limit of the other position of the switch.
+                    // Already running streams have no limit they could keep.
+                    var old = running.filter(function (t) { return t.Reason !== 'AlreadyRunning' && (t.Reason === 'BandwidthSaver') !== on; }).length;
+                    var one = old === 1, text = '', kept = '';
+                    if (on && (s.Enabled === false || s.Active === false)) {
+                        text = 'Bandwidth saver is on but has no effect: the plugin is not active.';
+                    } else if (on) {
+                        text = 'Bandwidth saver is on. New streams: ' + mbps(saver.StreamLimitMbps) + ' each. Downloads: ' + mbps(saver.DownloadPoolMbps) + ' in total.';
+                        if (old) {
+                            kept = old + (one ? ' running stream keeps its limit until it is' : ' running streams keep their limit until they are')
+                                + ' started again. Seeking or changing tracks keeps it too.';
+                        }
+                        var free = running.filter(function (t) { return t.Reason === 'AlreadyRunning'; }).length;
+                        if (free) {
+                            kept += (kept ? ' ' : '') + free + ' already running ' + (free === 1 ? 'stream' : 'streams') + ' not limited by the plugin.';
+                        }
+                    } else if (old) {
+                        text = old + (one ? ' stream keeps the bandwidth saver limit until it is' : ' streams keep the bandwidth saver limit until they are') + ' started again.';
+                    }
+                    var hint = saver && !on ? 'Limits new streams to ' + mbps(saver.StreamLimitMbps) + ' each and downloads to ' + mbps(saver.DownloadPoolMbps) + ' in total.' : '';
+                    setText($('us-saver-hint'), hint);
+                    $('us-saver-hint').hidden = !hint;
+                    setText($('us-saver-text'), text);
+                    setText($('us-saver-kept'), kept);
+                    $('us-saver-kept').hidden = !kept;
+                    $('us-saver-note').hidden = !text;
+                    $('us-saver-note').classList.toggle('us-is-on', on);
+
+                    var stop = $('us-stop');
+                    var readable = Array.isArray(s.RemoteStreams);
+                    setText($('us-stop-unread'), readable ? '' : UNREADABLE);
+                    $('us-stop-unread').hidden = readable;
+                    var unavailable = !stopping && !(readable && s.RemoteStreams.length);
+                    // A disabled button would lose the focus.
+                    if (unavailable && document.activeElement === stop) { focusBesideStop(); }
+                    stop.disabled = unavailable;
+                    if ($('us-stop-dialog').open) { renderStopList(s.RemoteStreams); }
+                }
+
+                // Never to the switch: the focus moves without the user, and a Space press would switch server-wide.
+                function focusBesideStop() {
+                    ($('us-stop-result').textContent ? $('us-stop-result') : $('us-saver-section')).focus({ preventScroll: true });
+                }
+
+                // What a failed or unfinished action left on the page, checked against a new status of the server.
+                function settleMessages(s) {
+                    if (wantedSaver !== null && s.BandwidthSaver && s.BandwidthSaver.Enabled === wantedSaver) {
+                        wantedSaver = null;
+                        setText($('us-saver-error'), '');
+                    }
+                    if (!unsettled || !Array.isArray(s.RemoteStreams)) { return; }
+                    var owners = unsettled.owners;
+                    if (s.RemoteStreams.some(function (t) { return !owners || owners.indexOf(streamOwner(t)) >= 0; })) { return; }
+                    setStopResult(unsettled.done);
+                    unsettled = null;
+                }
+
+                function switchSaver() {
+                    var sw = $('us-saver');
+                    // Not disabled while the request runs (that would drop the focus), so a further change is undone.
+                    if (saverBusy) { sw.checked = !sw.checked; return; }
+                    var enabled = sw.checked;
+                    saverBusy = true;
+                    sw.setAttribute('aria-disabled', 'true');
+                    wantedSaver = null;
+                    setText($('us-saver-error'), '');
+                    withTimeout(ApiClient.ajax({ type: 'PUT', url: ApiClient.getUrl('UploadShaper/BandwidthSaver', { enabled: enabled }), dataType: 'json' })).then(function (saver) {
+                        if (!saver || typeof saver.Enabled !== 'boolean') { throw { render: true }; }
+                        lastStatus.BandwidthSaver = saver;
+                    }).catch(function (err) {
+                        console.error('Upload Shaper: switching the bandwidth saver failed', err);
+                        wantedSaver = enabled;
+                        setText($('us-saver-error'), actionFailText(err, 'Could not switch the bandwidth saver', 'whether the bandwidth saver is on'));
+                    }).then(function () {
+                        saverBusy = false;
+                        sw.removeAttribute('aria-disabled');
+                        renderSaver(lastStatus);   // takes over the answer, or puts the switch back
+                        loadStatus(false);
+                    });
+                }
+
+                // null/left out = the server could not read the sessions.
+                function renderStopList(streams) {
+                    var items = Array.isArray(streams) ? streams : [];
+                    var list = $('us-stop-list'), empty = $('us-stop-empty'), confirm = $('us-stop-confirm');
+                    list.textContent = '';
+                    items.forEach(function (t) {
+                        var tp = titleParts(t), li = make('li');
+                        li.append(make('strong', null, streamOwner(t)), make('span', null, [tp.title || 'Unknown title', tp.sub].filter(Boolean).join(' · ')));
+                        list.appendChild(li);
+                    });
+                    list.hidden = !items.length;
+                    setText(empty, items.length ? '' : Array.isArray(streams) ? 'No active remote streams.' : UNREADABLE);
+                    empty.hidden = !!items.length;
+                    if (!items.length && document.activeElement === confirm) { $('us-stop-cancel').focus(); }
+                    confirm.disabled = !items.length;
+                }
+
+                function streamOwner(t) {
+                    return (t.UserName || 'Unknown user') + (t.DeviceName ? ' (' + t.DeviceName + ')' : '');
+                }
+
+                function setStopResult(text, cls) {
+                    var result = $('us-stop-result');
+                    result.className = 'us-stop-result' + (cls ? ' ' + cls : '');
+                    setText(result, text);
+                }
+
+                function stopText(r) {
+                    if (!r.Total) { return 'No active remote streams.'; }
+                    var text = r.Stopped + ' of ' + r.Total + (r.Total === 1 ? ' stream' : ' streams') + ' stopped.';
+                    return r.NotConfirmed.length ? text + ' Not confirmed: ' + r.NotConfirmed.map(streamOwner).join(', ') + '.' : text;
+                }
+
+                function openStopDialog() {
+                    if (stopping) { return; }
+                    unsettled = null;
+                    setStopResult('');
+                    renderStopList(lastStatus.RemoteStreams);
+                    $('us-stop-dialog').showModal();
+                    loadStatus(false);
+                }
+
+                function closeStopDialog() {
+                    if ($('us-stop-dialog').open) { $('us-stop-dialog').close(); }
+                }
+
+                function setStopping(on) {
+                    stopping = on;
+                    var b = $('us-stop');
+                    b.setAttribute('aria-disabled', on ? 'true' : 'false');
+                    b.querySelector('span').textContent = on ? 'Stopping…' : 'Stop active streams';
+                }
+
+                function stopStreams() {
+                    closeStopDialog();
+                    setStopping(true);
+                    withTimeout(ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('UploadShaper/StopStreams'), dataType: 'json' })).then(function (r) {
+                        if (!r || !Array.isArray(r.NotConfirmed)) { throw { render: true }; }
+                        if (r.NotConfirmed.length) {
+                            unsettled = { owners: r.NotConfirmed.map(streamOwner), done: stopText({ Total: r.Total, Stopped: r.Total, NotConfirmed: [] }) };
+                        }
+                        setStopResult(stopText(r), unsettled ? 'us-is-warn' : '');
+                    }).catch(function (err) {
+                        console.error('Upload Shaper: stopping the streams failed', err);
+                        unsettled = { owners: null, done: 'The remote streams have ended.' };
+                        setStopResult(actionFailText(err, 'Could not stop the streams', 'whether the streams stopped'), noAnswer(err) ? 'us-is-warn' : 'us-is-error');
+                    }).then(function () {
+                        setStopping(false);
+                        loadStatus(false);
+                    });
+                }
+
+                function renderStatus(s) {
+                    lastStatus = s;
+                    settleMessages(s);
+                    renderSaver(s);
+                    renderConfigErrors(s);
+                    var retried = document.activeElement && document.activeElement.classList.contains('us-retry');
+                    renderWarnings(s.Warnings, s.HighestLimitMbps);
+                    setBox($('us-load-error'), '');
+                    if (retried) { $('us-refresh').focus(); }   // the retry button is gone; scroll so that the focus stays visible
+                    var on = s.Enabled !== false && s.Active !== false;
+                    var d = on ? s.Downloads : null;
+                    renderDownloads(d);
+                    if (!on || !s.Upload) {
+                        hideOverview();
+                        syncStreams([]);
+                        setSummary('');
+                        // Without Upload although active the calculation failed: nothing is known about the streams.
+                        var off = s.Enabled === false ? 'The plugin is disabled. New streams and downloads are not limited.'
+                            : !on ? 'The plugin is not active, so there is no overview. See the notice above.'
+                            : 'The upload use and the streams cannot be shown right now. See the notice above.';
+                        setState(off);
+                        announce(off + (d ? d.ActiveCount : ''), off + (d ? ' ' + downloadCount(d.ActiveCount) + '.' : ''));
+                    } else {
+                        var streams = s.Streams || [];
+                        var saver = !!s.BandwidthSaver && s.BandwidthSaver.Enabled;
+                        renderUpload(s.Upload, d, saver);
+                        syncStreams(streams);
+                        $('us-overview').hidden = false;
+                        $('us-streams').hidden = !streams.length;
+                        // More than is free: new streams also get bandwidth that downloads use now. Not while
+                        // failing: unlimited downloads do not step back.
+                        var free = freeMbps(s.Upload);
+                        var available = d && d.Failing ? Math.min(s.Upload.AvailableMbps, free) : s.Upload.AvailableMbps;
+                        var upTo = available > free + 0.005 ? 'up to ' : '';
+                        // Inactive streams keep their card but are not counted.
+                        var running = streams.filter(function (t) { return t.State !== 'Inactive'; }).length;
+                        var summary = running + (running === 1 ? ' active stream' : ' active streams')
+                            + (saver ? '' : ' · ' + upTo + mbps(available) + ' available for new streams');
+                        setSummary(summary);
+                        setState(streams.length ? '' : 'No active remote streams.');
+                        var warn = $('us-meas').classList.contains('us-is-warn') ? $('us-meas').textContent : '';
+                        var over = $('us-over').textContent;
+                        // No numbers and one key for both capacity notes: values near the limit must not cause repeated announcements.
+                        var failed = d && d.Failing ? $('us-downloads').textContent : '';
+                        announce([running, (s.Upload.Measurement || {}).State, over ? 'tight' : '', d ? d.ActiveCount : 'off', failed ? 'failing' : '', saver ? 'saver' : ''].join('|'),
+                            [saver ? 'Bandwidth saver is on.' : '', summary + '.', d ? downloadCount(d.ActiveCount) + '.' : '', failed, over, warn].filter(Boolean).join(' '));
+                    }
+                    setStamp(true);
+                    hasData = true;
+                }
+
+                function renderStatusError(err) {
+                    if (hasData) {
+                        // The old view stays, only the message shows the error.
+                        var stale = failText(err, 'Refresh failed');
+                        setSummary(stale + ' Last update ' + lastStamp + '.', true);
+                        announce(stale, $('us-summary').textContent);
+                        return;
+                    }
+                    var cause = failText(err, 'Could not load the status');
+                    renderConfigErrors(null);
+                    renderLoadFailure(cause);
+                    setStamp(false);
+                    hideOverview();
+                    renderDownloads(null);
+                    setSummary('');   // the box at the top of the page shows the cause
+                    setState('No status available.');
+                    announce(cause, cause);
+                }
+
+                // ---------- Reload (every 10 s, only while visible, never overlapping) ----------
+
+                function canPoll() { return shown && !document.hidden && page.isConnected; }
+
+                function stopPolling() {
+                    if (pollTimer !== null) { clearTimeout(pollTimer); pollTimer = null; }
+                }
+
+                function schedulePoll() {
+                    stopPolling();
+                    if (!canPoll() || inFlight) { return; }
+                    pollTimer = setTimeout(function () {
+                        pollTimer = null;
+                        if (canPoll() && !inFlight) { loadStatus(true); }
+                    }, POLL_MS);
+                }
+
+                function startPolling() {
+                    if (canPoll() && !inFlight) { loadStatus(true); }
+                }
+
+                // quiet: background refresh without button state and loading note.
+                function loadStatus(quiet) {
+                    if (inFlight) {
+                        // The answer of the running request is outdated then; reload right after it.
+                        queued = true;
+                        statusSeq++;
+                        if (!quiet) { setStatusBusy(true, false); }
+                        return;
+                    }
+                    stopPolling();
+                    inFlight = true;
+                    manualLoad = !quiet;
+                    var seq = ++statusSeq;
+                    setStatusBusy(true, quiet);
+                    if (!hasData && !quiet) { setState('Loading status…'); }
+                    // Own timeout so a hanging request does not block inFlight forever.
+                    withTimeout(ApiClient.getJSON(ApiClient.getUrl('UploadShaper/Status'))).then(function (s) {
+                        if (seq === statusSeq) { process(function (data) { keepInPlace(renderStatus, data); }, s || {}); failing = false; }
+                    }).catch(function (err) {
+                        if (!failing) { console.error('Upload Shaper: loading the status failed', (err && err.cause) || err); }
+                        failing = true;
+                        if (seq === statusSeq) { keepInPlace(renderStatusError, err); }
+                    }).then(function () {
+                        inFlight = false;
+                        if (queued) {
+                            queued = false;
+                            loadStatus(false);
+                        } else {
+                            setStatusBusy(false, false);
+                            schedulePoll();
+                        }
+                    });
+                }
+
+                // ---------- Load / save ----------
+
+                function loadConfig() {
+                    Dashboard.showLoadingMsg();
+                    setSaveMsg('', false);
+                    ApiClient.getPluginConfiguration(PLUGIN_ID).then(function (cfg) {
+                        process(fillForm, cfg || {});
+                        showFieldErrors({});
+                        $('us-save').disabled = false;
+                    }).catch(function (err) {
+                        console.error('Upload Shaper: loading the settings failed', (err && err.cause) || err);
+                        $('us-save').disabled = true;
+                        setSaveMsg(failText(err, 'Could not load the settings') + ' Reload the page.', true);
+                    }).then(function () {
+                        Dashboard.hideLoadingMsg();
+                    });
+                }
+
+                function onSubmit(e) {
+                    e.preventDefault();
+                    if (saving) { return false; }
+                    var res = validate();
+                    var first = showFieldErrors(res.errors);
+                    var count = Object.keys(res.errors).length;
+                    if (count) {
+                        setSaveMsg(summaryText(count), true, true);
+                        if (first) {
+                            first.focus({ preventScroll: true });
+                            first.scrollIntoView({ block: 'center' });
+                        }
+                        return false;
+                    }
+                    var v = res.values;
+                    var userIds = userIdsToSave();
+                    var pending = pendingUserName();
+                    var saved = false;
+                    setSaveMsg('', false);
+                    setSaving(true);
+                    Dashboard.showLoadingMsg();
+                    // Server configuration as the base, overwrite only our fields.
+                    ApiClient.getPluginConfiguration(PLUGIN_ID).then(function (cfg) {
+                        cfg.Enabled = v.enabled;
+                        cfg.UploadCapacityMbps = v.capacity;
+                        cfg.SafetyReserveMbps = v.reserve;
+                        cfg.LimitsMbps = v.limits;
+                        cfg.LimitDownloads = v.limitDownloads;
+                        cfg.DownloadMinMbps = v.dlMin;
+                        cfg.DownloadMaxMbps = v.dlMax;
+                        cfg.BandwidthSaverStreamMbps = v.saverStream;
+                        cfg.BandwidthSaverDownloadMbps = v.saverPool;
+                        cfg.MeasurementUrl = v.url;
+                        cfg.AveragingWindowSeconds = v.window;
+                        cfg.GraceSeconds = v.grace;
+                        cfg.ReleasePausedAfterMinutes = v.paused;
+                        if (userIds) { cfg.UnlimitedDownloadUserIds = userIds; }
+                        return ApiClient.updatePluginConfiguration(PLUGIN_ID, cfg).then(function (result) {
+                            saved = true;
+                            return { cfg: cfg, result: result };
+                        });
+                    }).then(function (r) {
+                        Dashboard.processPluginConfigurationUpdateResult(r.result);
+                        fillForm(r.cfg);
+                        if (!usersError) { setUsersMsg(''); }   // "Save to apply" is done
+                        setSaveMsg('Settings saved.' + (pending ? ' ' + pending + ' was not added. Press Add first.' : ''), false);
+                        loadStatus(false);
+                    }).catch(function (err) {
+                        console.error('Upload Shaper: saving failed', err);
+                        setSaveMsg(saved ? 'Settings saved, but the page could not be updated. Reload the page.'
+                            : failText(err, 'Could not save the settings') + ' Try again.', true);
+                    }).then(function () {
+                        setSaving(false);
+                        Dashboard.hideLoadingMsg();
+                    });
+                    return false;
+                }
+
+                function clearSaveMsg() {
+                    if (!$('us-save-msg').classList.contains('us-is-error')) { setSaveMsg('', false); }
+                }
+
+                $('UploadShaperConfigForm').addEventListener('submit', onSubmit);
+                $('UploadShaperConfigForm').addEventListener('input', onFieldInput);   // before the errors are checked
+                $('UploadShaperConfigForm').addEventListener('input', refreshFieldErrors);
+                $('UploadShaperConfigForm').addEventListener('change', refreshFieldErrors);
+                $('UploadShaperConfigForm').addEventListener('input', clearSaveMsg);
+                $('UploadShaperConfigForm').addEventListener('change', clearSaveMsg);
+                $('us-dl-users-add').addEventListener('click', addUser);
+                $('us-dl-users').addEventListener('change', function () {
+                    if ($('us-dl-users-announce').textContent === PICK_FIRST) { setUsersMsg(''); }
+                });
+                $('us-dl-users-retry').addEventListener('click', loadUsers);
+                $('us-saver').addEventListener('change', switchSaver);
+                $('us-stop').addEventListener('click', openStopDialog);
+                $('us-stop-cancel').addEventListener('click', closeStopDialog);
+                // Closing gives the focus back to the stop button, which cannot take it while disabled.
+                $('us-stop-dialog').addEventListener('close', function () {
+                    if ($('us-stop').disabled) { focusBesideStop(); }
+                });
+                $('us-stop-confirm').addEventListener('click', stopStreams);
+                $('us-refresh').addEventListener('click', function () {
+                    if ($('us-refresh').getAttribute('aria-disabled') !== 'true') { loadStatus(false); }
+                });
+
+                // Jellyfin web fires viewshow/viewhide, older pages pageshow/pagehide: both pairs count, double starts are harmless.
+                function onShow() {
+                    var first = !shown;
+                    shown = true;
+                    applyTheme();
+                    if (first) { loadConfig(); loadUsers(); }
+                    startPolling();
+                }
+                function onHide() {
+                    shown = false;
+                    stopPolling();
+                    closeStopDialog();
+                }
+                function onVisibility() {
+                    if (!page.isConnected) { document.removeEventListener('visibilitychange', onVisibility); return; }
+                    if (document.hidden) { stopPolling(); } else if (shown) { startPolling(); }
+                }
+                ['viewshow', 'pageshow'].forEach(function (n) { page.addEventListener(n, onShow); });
+                ['viewhide', 'pagehide'].forEach(function (n) { page.addEventListener(n, onHide); });
+                document.addEventListener('visibilitychange', onVisibility);
+            })();
+        </script>
+    </div>
+</div>
+</body>
+</html>

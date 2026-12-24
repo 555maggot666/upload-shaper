@@ -1,0 +1,139 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Build and test code never sees a token with write access.
+  build:
+    # Runs on github.com only.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      DOTNET_NOLOGO: true
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Check that the tag matches the version
+        id: version
+        run: |
+          project=src/Jellyfin.Plugin.UploadShaper/Jellyfin.Plugin.UploadShaper.csproj
+          version=$(dotnet msbuild "$project" -getProperty:Version)
+          plugin_version=$(dotnet msbuild "$project" -getProperty:PluginVersion)
+          if [[ "$GITHUB_REF_NAME" != "v$version" || "$plugin_version" != "$version.0" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $plugin_version in build.yaml"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build
+        run: dotnet build -c Release -warnaserror
+      - name: Test
+        run: dotnet test -c Release --no-build
+      - name: Test the manifest script
+        run: python3 scripts/test_update_manifest.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: plugin-zip
+          path: artifacts/upload-shaper_*.zip
+          if-no-files-found: error
+          overwrite: true
+
+  release:
+    needs: build
+    # Runs on github.com only.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.build.outputs.version }}
+      ZIP: upload-shaper_${{ needs.build.outputs.version }}.zip
+      SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/download/${{ github.ref_name }}/upload-shaper_${{ needs.build.outputs.version }}.zip
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@v7
+        with:
+          path: source
+          persist-credentials: false
+      - name: Check out main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          path: main
+      - uses: actions/download-artifact@v8
+        with:
+          name: plugin-zip
+          path: dist
+      # A release stays a draft until its ZIP is attached. A draft always gets the ZIP of this run,
+      # a published ZIP is never replaced.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ! error=$(gh release view "$TAG" 2>&1 >/dev/null); then
+            # Only a missing release may lead to a new one, not a failed request.
+            if [[ "$error" != *"release not found"* ]]; then
+              echo "$error" >&2
+              exit 1
+            fi
+            python3 source/scripts/update-manifest.py --changelog > notes.md
+            gh release create "$TAG" --draft --verify-tag --title "Upload Shaper $VERSION" --notes-file notes.md
+          fi
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft)
+          assets=$(gh release view "$TAG" --json assets --jq '.assets[] | select(.state == "uploaded") | .name')
+          if [[ "$draft" != true ]] && grep -qxF "$ZIP" <<< "$assets"; then
+            echo "::warning::Release $TAG is already published. Its $ZIP is not replaced."
+          else
+            gh release upload "$TAG" "dist/$ZIP" --clobber
+          fi
+          gh release edit "$TAG" --draft=false
+      # The checksum in the catalog comes from the file that users download.
+      - name: Download the published ZIP
+        run: curl -fsSL --retry 5 --retry-all-errors -o published.zip "$SOURCE_URL"
+      # Every attempt starts from the current main, so there is nothing to merge.
+      - name: Add the version to manifest.json on main
+        working-directory: main
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3 4 5; do
+            git fetch --depth=1 origin main || { sleep $((attempt * 3)); continue; }
+            git reset --hard origin/main
+            python3 ../source/scripts/update-manifest.py ../published.zip "$SOURCE_URL" --manifest manifest.json
+            git add manifest.json
+            if git diff --cached --quiet; then
+              echo "manifest.json is up to date"
+              exit 0
+            fi
+            git commit -m "Add $VERSION to the plugin catalog"
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            sleep $((attempt * 3))
+          done
+          echo "::error::Could not update manifest.json on main after 5 attempts. Release $TAG is already public." \
+            "Check the branch protection of main, then use 'Re-run failed jobs'."
+          exit 1

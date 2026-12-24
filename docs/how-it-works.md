@@ -1,0 +1,301 @@
+# How it works
+
+Upload Shaper gives every **new** remote stream a stream limit and lets remote direct downloads share one bandwidth budget.
+It never refuses a stream and never changes a running one. All rates are in Mbps (1 Mbps = 1,000,000 bit/s).
+
+See also: [Configuration](configuration.md), [Upload measurement](upload-measurement.md), [API](api.md).
+
+## Verified behavior
+
+Verified on one real server (Jellyfin 12.2): LAN downloads are not throttled; two remote downloads share the budget equally;
+switching the bandwidth saver on or off acts on running downloads at once and on new streams; "Stop active streams"; a paused
+stream releases its bandwidth after the timeout and reserves it again on resume. Not yet observed on a real server, only
+covered by automated tests: taking over streams that were already running; users with unlimited downloads.
+
+## How a stream limit is chosen
+
+The plugin hooks into Jellyfin's `PlaybackInfo` request (`POST Items/{itemId}/PlaybackInfo`) of a remote client and sets
+`maxStreamingBitrate` to the lower of the client's wish and the stream limit. The wish is the query argument, else the value
+in the body, else `DeviceProfile.MaxStreamingBitrate` of the body. Jellyfin's [own limits](#jellyfin-limits) still apply.
+
+The calculation uses these values:
+
+- **Upload capacity** and **safety reserve**: two [settings](configuration.md#settings).
+- **Reserved**: the sum of the bandwidth reserved for all streams, including those in their grace period. A stream reserves
+  min(limit, source bitrate): a 3 Mbps film with a 10 Mbps limit reserves 3 Mbps. An unknown source bitrate reserves the whole
+  limit. An inactive [paused stream](#paused-streams) reserves nothing. An
+  [already running stream](#already-running-streams) without a known limit reserves what it sends.
+- **Measured**: the average upload reported by the [measurement source](upload-measurement.md).
+- **Contained**: the part of the measured average that comes from streams. Each stream that has started playing counts with its
+  reserved bandwidth for the share of the measured time span in which it played, also if it has ended or been replaced since.
+  An inactive stream counts up to the start of its pause, and again from the moment it resumes.
+- **Download rate**: the limited download traffic within the measured time span.
+- **Unlimited rate**: the current speed (average of the last 5 seconds) of all unlimited remote downloads, at most the capacity.
+- **Unlimited average**: the traffic of the unlimited remote downloads within the measured time span.
+- **Download minimum**: the configured minimum while at least one limited remote download is open, else 0.
+
+```
+Remaining = Measured - Download rate - Contained
+Current   = max(0, Remaining - Unlimited average) + Unlimited rate,
+            at most the capacity
+Other     = max(Remaining, Current)
+            (without a valid measurement: Unlimited rate)
+Rest      = Upload capacity - Safety reserve - Reserved - Other
+Available = max(0, Rest - Download minimum)          (for new streams)
+Download budget = Rest, but at least the minimum and at most the maximum
+```
+
+A download is **unlimited** if its user is on the list of [users with unlimited downloads](#users-with-unlimited-downloads), or
+if downloads are not limited at all. Unlimited downloads count as other upload, with and without a measurement. Their current
+speed counts before the measurement shows it; their average is taken out first, so that they are not counted twice. This part
+never raises Other above the capacity. A finished unlimited download stays counted until it has left the measured time span.
+
+For a new stream:
+
+1. The **wish** of the plugin is the smallest configured limit that is at least the source bitrate. If there is none, or the
+   bitrate is unknown, it is the highest limit.
+2. The stream gets the **largest limit up to that** for which min(limit, source bitrate) fits into Available.
+3. If none fits, it gets the **lowest** limit anyway. Reserved plus Other can then exceed capacity minus reserve.
+
+While the [bandwidth saver](#bandwidth-saver) is on, these steps are replaced by one fixed limit.
+
+The configuration page and the [status API](api.md#status) name the reason for each stream:
+
+| Reason (API) | Meaning |
+|---|---|
+| `FitsSource` | The limit covers the source bitrate. |
+| `LimitedByAvailable` | A higher limit was wished for but did not fit. |
+| `CappedAtHighest` | The source is above the highest configured limit. |
+| `MinimumApplied` | Nothing fitted, the lowest limit was applied. |
+| `BitrateUnknown` | The source bitrate is unknown; the highest limit that fits was applied. |
+| `BandwidthSaver` | The bandwidth saver was on; its fixed limit was applied. |
+| `AlreadyRunning` | The stream was [already running](#already-running-streams). The plugin did not set a limit. |
+
+Two rules apply throughout:
+
+- **Remote only.** Jellyfin's network configuration (local networks) decides whether a client is remote. LAN clients get no
+  limit and are not counted, neither for streams nor for downloads. A playing session whose address cannot be read or checked
+  counts as local and logs a warning.
+- **Fail-open.** If the plugin is disabled, the configuration is invalid or an error occurs, requests pass unchanged and
+  downloads are not throttled. The configuration page shows configuration errors and runtime errors.
+
+The allocation only reads memory. It never waits for the measurement source.
+
+## Examples
+
+All examples use the defaults: capacity 30, safety reserve 3, stream limits 10, 6 and 4 (all in Mbps).
+
+Streams start one after another, all within the averaging window, none ends, and the measurement reads 0:
+
+| Source | Free before | Limit | Reason, reserved |
+|---|---|---|---|
+| 12 | 27 | 10 | `CappedAtHighest`, 10 |
+| 8 | 17 | 10 | `FitsSource`, 8 |
+| 5 | 9 | 6 | `FitsSource`, 5 |
+| 12 | 4 | 4 | `LimitedByAvailable`, 4 |
+| 3 | 0 | 4 | `MinimumApplied`, 3 |
+
+No stream is running, but something else uploads 19.7 Mbps, so 7.3 Mbps are free. Each row on its own:
+
+| Source | Limit | Reason |
+|---|---|---|
+| 3 | 4 | `FitsSource` |
+| 5 | 6 | `FitsSource` |
+| 7 | 10 | `FitsSource` (only 7 Mbps are needed) |
+| 12 | 6 | `LimitedByAvailable` |
+| unknown | 6 | `BitrateUnknown` |
+
+A listed user downloads at 20 Mbps and nothing else runs (no measurement): 7 Mbps are free, so a 12 Mbps source gets 6
+(`LimitedByAvailable`).
+
+A 10 Mbps episode ends and the same session starts the next one: the measured average still contains the old one, but it is
+subtracted as part of Contained, so the new episode can get 10 Mbps again.
+
+Download budget with no other upload and the defaults (minimum 4, maximum 20):
+
+| Situation | Download budget |
+|---|---|
+| No stream | 20 (the maximum) |
+| Two streams reserving 10 Mbps each | 7 (30 - 3 - 20) |
+| One of them ends, after the grace period | rises to 17 |
+| Streams reserving 26 Mbps | 4 (the minimum) |
+| No stream, a listed user downloads at 12 Mbps | 15 (30 - 3 - 12) for the other users |
+
+## Stream lifecycle
+
+![Stream cards with two active, one paused and one inactive stream, and two downloads](images/stream-states.png)
+
+- **Identity = session + item.** A session is a user on a device. If the same session requests the same item again (seeking,
+  switching the audio or subtitle track, restarting playback), the existing limit is **reused**, also during the grace period.
+  An inactive [paused stream](#paused-streams) and a stream with an unknown limit get a new limit instead.
+- **Another item.** If the session requests a different item, the old reservation is freed at once and a new limit is
+  calculated.
+- **Waiting for playback.** A new or reused limit waits 120 s (or the grace period, if longer) for playback to start, then it
+  expires.
+- **Grace period** (default 30 s). After playback is stopped, the reservation stays for this long. If the client only
+  disappears (the session ends, or plays nothing or another item without a stop report), it stays for at least 30 s, even with
+  a shorter grace period. A real stop report during that wait replaces it: the grace period then counts from the stop. A stop
+  report for another item, or for an earlier playback of the same item, is ignored.
+- **Reconciliation every 15 s.** A background service compares the reservations with what each session is playing. Playing or
+  paused reservations whose session plays nothing or another item start the grace period. A playback event during the grace
+  period makes the reservation active again (an inactive one only if it plays). After a stop report, the reconciliation only
+  does so if the client has reported again since.
+
+## Already running streams
+
+A remote session can play without a reservation: after a server restart, after a reservation was removed although the client
+plays on, when the plugin is enabled during playback, or with a client that never requests `PlaybackInfo`. Such a stream is
+taken over with its next start or progress report, at the latest by the next reconciliation.
+
+- **Limit:** the previous one if the plugin still knows it (remembered for 1 hour, in memory only), else unknown. The plugin
+  cannot set a limit on a running stream.
+- **Reserved:** the transcode bitrate, else the source bitrate, else the highest limit, and never more than a known limit. With
+  an unknown limit, the reserved bandwidth follows the transcode bitrate.
+- It is not counted a second time as other upload. A paused one follows the [paused stream](#paused-streams) rules.
+- A new `PlaybackInfo` request reuses a known limit. With an unknown limit it calculates a new one.
+- **Never taken over:** LAN clients, anything while the plugin is not active, and a stream that was just stopped. After a stop
+  report, the same item is only taken over once the client still reports it 30 s or more later, or at once if the report names
+  a new playback session. After [Stop active streams](#stop-active-streams) the session is not taken over, with any item, until
+  the client reports 30 s or more after the request. A new `PlaybackInfo` request lifts these blocks. The limits the session
+  had before "Stop active streams" are not used again.
+- Each stream that is taken over logs one line.
+
+## Paused streams
+
+A remote stream that stays paused without interruption for 10 minutes becomes **inactive**: it no longer reserves bandwidth, so
+new streams and the direct downloads can use it. The session is **not** stopped. The setting **Release paused streams after
+(minutes)** changes the time; 0 = never.
+
+- **Resuming** restores the old limit (if any) and the reserved bandwidth at once, also when that exceeds the upload capacity.
+  Other streams keep their limits, downloads give way.
+- Playing again before the time is up changes nothing, and the next pause starts from zero.
+- Seeking or changing the audio or subtitle track keeps the limit while the stream is not inactive yet. For an inactive stream,
+  a new request calculates a new limit.
+- If a stream is already paused at its first playback report, the pause time reported by Jellyfin counts, at most back to when
+  its limit was granted. For a stream that is [taken over](#already-running-streams) while paused, Jellyfin's pause time counts
+  in full, so it can be inactive at once; only time before the last stop of the session is left out.
+- If the client of an inactive stream stops or disappears, the grace period runs as usual and the stream reserves nothing
+  during it. Playing again within that time counts it again.
+- A changed setting also applies to running pauses. Streams that are already inactive stay so until they resume.
+- Each stream logs one line when it becomes inactive and one when it resumes.
+
+## Direct downloads
+
+![Three limited downloads and one unlimited download next to two streams](images/downloads.png)
+
+Remote clients that download a file share one bandwidth budget. It is on by default and can be switched off. Downloads from the
+local network are always unlimited: they are neither throttled nor counted.
+
+- **Sharing:** the budget is split evenly between users, and the share of a user evenly between their downloads. What one
+  download does not use goes to the others at once. Requests without a user (API key) share one group.
+- **Live:** the budget follows the streams while a download runs. A lower budget applies at once; a higher one is phased in, at
+  a rate that takes 10 seconds from the minimum to the maximum. After a change of the settings (including the bandwidth saver)
+  the budget starts directly at its new value. Switching the limit on or off also applies to running downloads.
+- **Unchanged files:** only the speed is limited. Status codes, headers, range requests and resuming work as before.
+- **Fail-open:** if the budget cannot be calculated, downloads continue unlimited.
+
+Things to know:
+
+- Only Jellyfin's download endpoint (`GET /Items/{id}/Download`) is limited. Everything else is **not** throttled, for example
+  `/Videos/{id}/stream?static=true` and apps that fetch media that way.
+- The budget shown for a download is its equal share. What other downloads leave free comes on top, so a download can be faster
+  than its budget.
+- A client that fetches one file over several parallel range requests (download managers) appears as several downloads. The
+  progress of each is its position in the file: the start of its range plus the bytes sent.
+- Behind a reverse proxy, add it under Dashboard → Networking → **Known proxies**. Without it Jellyfin sees the address of the
+  proxy, so every client counts as local and neither streams nor downloads are limited.
+- An open limited download counts for the minimum also while it is paused.
+- A reverse proxy that buffers responses takes data faster than the client receives it. Until its buffer is full, the speed of
+  an unlimited download is too high and the progress runs ahead. Without a measurement, the other upload is then too high as
+  well (at most the capacity). After Jellyfin has handed over the whole file, the remaining upload of the proxy is only seen by
+  a measurement.
+- With a measurement, an unlimited download stays in the other upload for up to one averaging window after it ends.
+- The budget counts file data. Protocol overhead comes on top and shows up as other upload; the safety reserve covers it.
+
+## Users with unlimited downloads
+
+This setting lists users whose downloads are **never** throttled, also from remote. They are outside the shared budget and get
+no share of it. Their traffic counts as other upload, so new streams and the other downloads get less.
+
+- Choose the users on the configuration page. The default is nobody.
+- The user IDs are stored, so renaming a user keeps the entry. IDs of deleted users are ignored and removed on the next save on
+  the configuration page. If the page cannot load the user list, saving keeps the stored IDs.
+- A change applies to running downloads in both directions, without reconnecting.
+- Requests without a user (API key) cannot be exempted.
+
+## Bandwidth saver
+
+![Configuration page with the bandwidth saver switched on](images/bandwidth-saver.png)
+
+The switch at the top of the configuration page. While it is on:
+
+- Every **new** remote stream gets a fixed limit of **2.5 Mbps**, however much upload is free. A source below that keeps its
+  bitrate and reserves only that. An unknown bitrate reserves the whole limit.
+- All limited remote downloads together get **3 Mbps**, split as usual (two users get 1.5 each). This applies to running
+  downloads at once, and also when "Limit direct downloads" is off.
+- LAN clients and users with unlimited downloads stay unlimited, and no stream is refused.
+
+It works at once, without "Save", survives a restart and changes no other setting. A normal save keeps the switch as it is, so
+a page that was loaded earlier cannot turn it back. Switching it off restores the normal calculation at once.
+
+Running streams keep their limit until they are started again, and the page says how many there are. It also says how many
+[already running streams](#already-running-streams) without a limit are not limited by the plugin. Seeking or changing the
+audio or subtitle track keeps the limit too, and so does a restart of the same item within the grace period, which the plugin
+cannot tell apart from a seek. The same holds the other way round after switching the saver off.
+
+Both values can be changed under **Bandwidth saver settings**. They must not exceed the upload capacity. The saver has no
+effect while the plugin is disabled or its configuration is invalid. Each change is logged with the name of the administrator.
+
+## Stop active streams
+
+The button at the top of the configuration page asks for confirmation, lists the remote sessions that play something and sends
+each of them Jellyfin's stop command. The page then reports how many really stopped, and names those that did not confirm
+within 5 seconds. A stopped stream that is started again gets a new limit (2.5 Mbps with the bandwidth saver on by default).
+Paused sessions are included, also those of inactive [paused streams](#paused-streams). The button is disabled while there is
+no remote stream, or while the sessions cannot be read (the page says so).
+
+- A client without remote control, or one that ignores the command, keeps playing and is reported as not confirmed. The plugin
+  does not retry and does not cut the connection. The stream stays reserved, or is [taken over](#already-running-streams) again
+  after about 30 s.
+- A crashed or disconnected client can still count as playing in Jellyfin for several minutes. It is reported as not confirmed.
+- Only remote sessions are stopped, local playback never. Behind a reverse proxy without **Known proxies** every client counts
+  as local: nothing is limited or stopped.
+- Downloads are not stopped, and nothing prevents a client from starting again.
+
+## Jellyfin limits
+
+The plugin **does not change any Jellyfin settings**. Jellyfin also applies its own bitrate limit to clients that are not on the
+local network:
+
+- the server-wide limit: Dashboard → Playback → Streaming → "Internet streaming bitrate limit (Mbps)"
+- the limit of the individual user: if it is above 0, it **replaces** the server-wide limit for that user
+
+Jellyfin then uses the lower of this effective limit and the bitrate requested by the client. With a server-wide limit of
+4.5 Mbps and no user limit, no stream exceeds 4.5 Mbps, whatever the stream limit is. The configuration page warns if a user
+limit, or the server-wide limit while at least one user has no limit of their own, is below the highest stream limit. A value of
+0 raises no warning; for a user it means that the server-wide limit applies.
+
+## Known limitations
+
+- The measurement is assumed to report roughly the average of the last 10 seconds. A stream that sends less than it reserved
+  makes other upload look smaller while it runs and for up to one averaging window after it ends.
+- Running streams cannot be changed; only new streams get a limit. They can only be [stopped](#stop-active-streams).
+- Clients with their own, lower limit stay below it.
+- Direct Play is not throttled: the limit only takes effect through `maxStreamingBitrate` if Jellyfin transcodes because of
+  it. The stream is still reserved with min(limit, source bitrate).
+- Reservations use the **average** bitrate of the source; peaks can be higher.
+- Reservations are held in memory and are lost on a server restart. Remote streams that keep playing are
+  [taken over](#already-running-streams) again, but their limit is then unknown.
+- A client that sends no reports while paused is eventually ended by Jellyfin. After the grace period its reservation is
+  removed; if it then resumes without a new request, it is [taken over](#already-running-streams) once it reports again. This
+  has not been tested with a real client that reports nothing while paused.
+- A resuming [paused stream](#paused-streams) can exceed the upload capacity, as its bandwidth may have been given away.
+- Live TV is not supported: do not expect a limit. `OpenLiveStream` requests are not hooked. Such a stream is reserved once it
+  plays and is [taken over](#already-running-streams).
+- One limit per session: if a session requests another item while the current one still plays (for example prefetching the
+  next episode), the old reservation is freed at once. If the new one does not start, it expires and the item that still plays
+  is taken over again. Two parallel playbacks of one user on one device are reserved once. The effect in practice is untested.
+- The device profile stored on the server is not read; only what the request contains counts as the client's wish.
+- Streams that never request `PlaybackInfo` via POST get no limit. They are only reserved once they play.
+- A client that reports the playback of **offline** files looks like a remote stream and is reserved too; the data of the
+  server does not tell them apart.

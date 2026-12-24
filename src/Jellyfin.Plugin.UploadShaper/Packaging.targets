@@ -1,0 +1,37 @@
+<Project>
+  <!-- Release build: artifacts/upload-shaper_<Version>/ (DLL + meta.json) and artifacts/upload-shaper_<Version>.zip -->
+  <Target Name="PackagePlugin" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
+    <Error Condition="'$(PluginGuid)' == '' Or '$(PluginName)' == '' Or '$(PluginCategory)' == '' Or '$(PluginOwner)' == '' Or '$(PluginOverview)' == '' Or '$(PluginTargetAbi)' == '' Or '$(PluginVersion)' == ''"
+           Text="build.yaml is missing guid, name, category, owner, overview, targetAbi or version." />
+    <PropertyGroup>
+      <PluginArtifactsDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../artifacts'))</PluginArtifactsDir>
+      <PluginPackageName>upload-shaper_$(Version)</PluginPackageName>
+      <PluginPackageDir>$(PluginArtifactsDir)/$(PluginPackageName)</PluginPackageDir>
+      <PluginZipFile>$(PluginArtifactsDir)/$(PluginPackageName).zip</PluginZipFile>
+      <PluginTimestamp>$([System.DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))</PluginTimestamp>
+      <!-- No semicolons in the literal text below: WriteLinesToFile splits items at them. -->
+      <PluginMetaJson>
+{
+  "guid": "$(PluginGuid)",
+  "name": "$(PluginName)",
+  "description": "Gives each new remote stream the highest stream limit that fits into the free upload bandwidth and shares one budget between remote direct downloads.",
+  "overview": "$(PluginOverview)",
+  "owner": "$(PluginOwner)",
+  "category": "$(PluginCategory)",
+  "version": "$(PluginVersion)",
+  "targetAbi": "$(PluginTargetAbi)",
+  "timestamp": "$(PluginTimestamp)",
+  "status": "Active",
+  "autoUpdate": false
+}
+</PluginMetaJson>
+    </PropertyGroup>
+
+    <RemoveDir Directories="$(PluginPackageDir)" />
+    <MakeDir Directories="$(PluginPackageDir)" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PluginPackageDir)" />
+    <WriteLinesToFile File="$(PluginPackageDir)/meta.json" Lines="$(PluginMetaJson.Trim())" Overwrite="true" WriteOnlyWhenDifferent="false" />
+    <ZipDirectory SourceDirectory="$(PluginPackageDir)" DestinationFile="$(PluginZipFile)" Overwrite="true" />
+    <Message Importance="high" Text="Plugin package: $(PluginZipFile)" />
+  </Target>
+</Project>

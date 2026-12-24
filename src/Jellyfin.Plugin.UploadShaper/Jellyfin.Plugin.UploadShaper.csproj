@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- build.yaml is the source of the plugin metadata for the build. -->
+  <PropertyGroup>
+    <BuildYaml>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../build.yaml'))</BuildYaml>
+    <PluginCategory>$([System.Text.RegularExpressions.Regex]::Match($(BuildYaml), '(?m)^category: "(.+)"').Groups[1].Value)</PluginCategory>
+    <PluginGuid>$([System.Text.RegularExpressions.Regex]::Match($(BuildYaml), '(?m)^guid: "(.+)"').Groups[1].Value)</PluginGuid>
+    <PluginName>$([System.Text.RegularExpressions.Regex]::Match($(BuildYaml), '(?m)^name: "(.+)"').Groups[1].Value)</PluginName>
+    <PluginOwner>$([System.Text.RegularExpressions.Regex]::Match($(BuildYaml), '(?m)^owner: "(.+)"').Groups[1].Value)</PluginOwner>
+    <PluginOverview>$([System.Text.RegularExpressions.Regex]::Match($(BuildYaml), '(?m)^overview: "(.+)"').Groups[1].Value)</PluginOverview>
+    <PluginTargetAbi>$([System.Text.RegularExpressions.Regex]::Match($(BuildYaml), '(?m)^targetAbi: "(.+)"').Groups[1].Value)</PluginTargetAbi>
+    <PluginVersion>$([System.Text.RegularExpressions.Regex]::Match($(BuildYaml), '(?m)^version: "(.+)"').Groups[1].Value)</PluginVersion>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Jellyfin.Plugin.UploadShaper</RootNamespace>
+    <AssemblyName>Jellyfin.Plugin.UploadShaper</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Version Condition="'$(PluginVersion)' != ''">$([System.Version]::Parse('$(PluginVersion)').ToString(3))</Version>
+    <AssemblyVersion>$(PluginVersion)</AssemblyVersion>
+    <FileVersion>$(PluginVersion)</FileVersion>
+  </PropertyGroup>
+
+  <!-- Keeps the path of the build machine out of the released DLL. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../..'))=/_/</PathMap>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Jellyfin.Controller" Version="12.2.0" />
+    <PackageReference Include="Jellyfin.Model" Version="12.2.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Configuration\configPage.html" />
+  </ItemGroup>
+
+  <Import Project="Packaging.targets" Condition="Exists('Packaging.targets')" />
+
+</Project>

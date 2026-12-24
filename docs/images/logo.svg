@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="us" gradientUnits="userSpaceOnUse" x1="96" y1="448" x2="416" y2="64">
+      <stop offset="0" stop-color="#aa5cc3"/>
+      <stop offset="1" stop-color="#00a4dc"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="504" height="504" rx="100" fill="#14141f" stroke="#2c2c40" stroke-width="8"/>
+  <!-- Upload arrow above stepped bars -->
+  <g fill="url(#us)">
+    <path d="M256 52 392 188H312V248H200V188H120Z"/>
+    <rect x="176" y="272" width="160" height="48" rx="12"/>
+    <rect x="120" y="344" width="272" height="48" rx="12"/>
+    <rect x="64" y="416" width="384" height="48" rx="12"/>
+  </g>
+</svg>

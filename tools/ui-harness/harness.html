@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI harness: Upload Shaper</title>
+<link rel="icon" href="data:,">
+<style>
+  /* Rough imitation of the dark Jellyfin dashboard and the emby-* elements (test environment only). */
+  *, *::before, *::after { box-sizing: border-box; }
+  :root { color-scheme: dark; --theme-body-background: #101010; }
+  html, body { margin: 0; background: #101010; color: #fff; font: 16px/1.45 "Noto Sans", Arial, sans-serif; }
+  .hx-header { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: .75rem; min-height: 56px; padding: 0 1rem; background: #202020; border-bottom: 1px solid #333; }
+  .hx-header h1 { flex: 1; margin: 0; font-size: 1rem; }
+  .hx-scn { padding: .5rem 1rem; font-size: .85rem; background: #181818; color: #bbb; overflow-wrap: anywhere; }
+  .hx-scn a { color: #00a4dc; margin-right: .6rem; display: inline-block; padding: .25rem 0; }
+  .page { padding: 1rem 0 5rem; }
+  .content-primary { padding: 0 1rem; }
+  .inputContainer { position: relative; }
+  .inputLabel { display: block; margin-bottom: .35rem; color: #00a4dc; font-size: .95rem; }
+  input[is=emby-input] { display: block; width: 100%; padding: .55rem .6rem; color: #fff; background: #1c1c1c; border: 2px solid #444; border-radius: .25rem; font: inherit; }
+  input[is=emby-input]:focus { outline: none; border-color: #00a4dc; }
+  .fieldDescription { margin-top: .35rem; font-size: .9rem; color: #b8b8b8; }
+  .checkboxContainer .emby-checkbox-label { display: flex; align-items: center; gap: .6rem; cursor: pointer; }
+  input[is=emby-checkbox] { width: 24px; height: 24px; accent-color: #00a4dc; flex: none; }
+  .checkboxFieldDescription { margin-left: 2.54rem; }
+  button.emby-button { padding: .6rem 1.2rem; font: inherit; font-weight: 600; color: #fff; background: #333; border: 0; border-radius: .25rem; cursor: pointer; }
+  button.emby-button.button-submit { background: #00a4dc; color: #000; }
+  button.emby-button:disabled { opacity: .5; cursor: default; }
+  button.block { display: block; width: 100%; }
+  .hx-toast { position: fixed; left: 50%; top: 4.5rem; transform: translateX(-50%); z-index: 20; padding: .7rem 1rem; background: #333; color: #fff; border-radius: .3rem; max-width: 90vw; }
+  .hx-loading { position: fixed; top: 56px; left: 0; right: 0; height: 3px; background: #00a4dc; z-index: 30; }
+  .hx-loading[hidden], .hx-toast[hidden] { display: none; }
+  /* &clean=1: header and side navigation like the dashboard, without scenario list. The navigation is scenery only. */
+  .hx-nav, .hx-menu, .hx-avatar { display: none; }
+  .hx-icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  html.hx-clean .hx-scn, html.hx-clean .hx-header span { display: none; }
+  html.hx-clean .hx-menu { display: block; width: 24px; height: 24px; }
+  html.hx-clean .hx-avatar { display: flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: #3a3a3a; color: #ccc; }
+  @media (min-width: 900px) {
+    html.hx-clean body { padding-left: 240px; }
+    html.hx-clean .hx-menu { display: none; }
+    html.hx-clean .hx-loading { left: 240px; }
+    html.hx-clean .hx-nav { display: block; position: fixed; top: 0; bottom: 0; left: 0; width: 240px; z-index: 11; padding: .5rem 0; overflow: hidden; background: #181818; border-right: 1px solid #333; color: #ddd; font-size: .95rem; }
+    .hx-nav ul { margin: 0; padding: .35rem 0; list-style: none; }
+    .hx-nav ul + p { border-top: 1px solid #333; }
+    .hx-nav p { margin: 0; padding: .45rem 1.25rem 0; color: #999; font-size: .75rem; }
+    .hx-nav li { display: flex; align-items: center; gap: .9rem; min-height: 38px; padding: 0 1.25rem; white-space: nowrap; }
+    .hx-nav li.hx-active { color: #fff; background: rgba(0, 164, 220, .22); box-shadow: inset 3px 0 0 #00a4dc; font-weight: 700; }
+  }
+</style>
+</head>
+<body>
+<div class="hx-nav" aria-hidden="true">
+  <p>Server</p>
+  <ul>
+    <li><svg class="hx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z"/></svg>Dashboard</li>
+    <li><svg class="hx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></svg>General</li>
+    <li><svg class="hx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1-5.4-3-5.4 3 1.1-6.1-4.5-4.2 6.1-.8z"/></svg>Branding</li>
+    <li><svg class="hx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 100-8 4 4 0 000 8zM2 21a7 7 0 0114 0M17 11a3 3 0 100-6M18 15a6 6 0 014 6"/></svg>Users</li>
+    <li><svg class="hx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>Libraries</li>
+    <li><svg class="hx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM10 8l6 4-6 4z"/></svg>Playback</li>
+  </ul>
+  <p>Devices</p>
+  <ul>
+    <li><svg class="hx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h13v10H3zM2 19h13M18 9h4v10h-4z"/></svg>Devices</li>
+    <li><svg class="hx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Activity</li>
+  </ul>
+  <p>Live TV</p>
+  <ul>
+    <li><svg class="hx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v12H3zM8 3l4 5 4-5"/></svg>Live TV</li>
+  </ul>
+  <p>Plugins</p>
+  <ul>
+    <li><svg class="hx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 01-12 0zM12 18v3"/></svg>Plugins</li>
+    <li class="hx-active"><svg class="hx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>Upload Shaper</li>
+  </ul>
+  <p>Advanced</p>
+  <ul>
+    <li><svg class="hx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>Networking</li>
+    <li><svg class="hx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 19a4 4 0 100-8 4 4 0 000 8zM11 12l9-9M16 7l3 3"/></svg>API Keys</li>
+    <li><svg class="hx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7"/></svg>Logs</li>
+    <li><svg class="hx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2"/></svg>Scheduled Tasks</li>
+  </ul>
+</div>
+<header class="hx-header"><svg class="hx-icon hx-menu" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><h1 id="hx-title">Dashboard (Harness)</h1><span>Upload Shaper</span><div class="hx-avatar" aria-hidden="true"><svg class="hx-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zM4 20a8 8 0 0116 0"/></svg></div></header>
+<div class="hx-scn" id="hx-scn"></div>
+<div class="hx-loading" id="hx-loading" hidden></div>
+<main id="hx-host"></main>
+<div class="hx-toast" id="hx-toast" role="status" hidden></div>
+<script src="harness.js"></script>
+</body>
+</html>
