@@ -7,6 +7,15 @@
     "owner": "555maggot666",
     "category": "General",
     "imageUrl": "https://raw.githubusercontent.com/555maggot666/upload-shaper/main/docs/images/catalog.png",
-    "versions": []
+    "versions": [
+      {
+        "version": "1.0.0.0",
+        "changelog": "First public release.",
+        "targetAbi": "12.2.0.0",
+        "sourceUrl": "https://github.com/555maggot666/upload-shaper/releases/download/v1.0.0/upload-shaper_1.0.0.zip",
+        "checksum": "c986e161458adaaf64aa57fdb3a831ff",
+        "timestamp": "2026-12-24T04:36:39Z"
+      }
+    ]
   }
 ]
