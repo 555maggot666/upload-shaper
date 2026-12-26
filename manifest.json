@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/555maggot666/upload-shaper/main/docs/images/catalog.png",
     "versions": [
       {
+        "version": "1.1.1.0",
+        "changelog": "The maximum an app asks for now decides the stream limit and the reserved bandwidth; direct play still reserves the source. Restart, stop and status no longer lose a stream right after a restart, the position is kept, and an app without remote control is restarted through its second session. A stop can take up to about 20 seconds to be confirmed. Restart and stop work with Jellyfin Web (Chrome, Firefox), Android TV 0.20.3 and Jellyfin Media Player 1.12.0. Wholphin 1.1.2: stop works, restart is ignored and reported. Jellyfin for Android, native player: restart through its second session, stop not supported by the app. Apple devices and Safari are not tested.",
+        "targetAbi": "12.2.0.0",
+        "sourceUrl": "https://github.com/555maggot666/upload-shaper/releases/download/v1.1.1/upload-shaper_1.1.1.zip",
+        "checksum": "f76190c2d390d1217fff827b8431d4e8",
+        "timestamp": "2026-12-26T19:39:19Z"
+      },
+      {
         "version": "1.1.0.0",
         "changelog": "Restart one or all active remote streams at the current position so that they get a new stream limit, and stop a single stream from its card. Restart is not yet verified on a real server.",
         "targetAbi": "12.2.0.0",
