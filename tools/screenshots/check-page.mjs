@@ -1,5 +1,5 @@
-// Checks the settings page in the UI harness at phone and desktop size: the restart and stop actions, and by measurement
-// that nothing overflows, touch targets are at least 44 px, no texts intersect and the console stays clean.
+// Checks the settings page in the UI harness at phone and desktop size: the restart and stop actions, the playback position
+// on the cards, and by measurement that nothing overflows, touch targets are at least 44 px, no texts intersect and the console stays clean.
 // Run with "npm run check"; see README.md.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
@@ -9,10 +9,12 @@ const SIZES = [{ width: 390, height: 844 }, { width: 1440, height: 900 }];
 const RESTARTED = 'Restarted with a new stream limit.';
 const ENDED = 'This stream has ended or plays something else now.';
 const PAUSED = 'Paused streams cannot be restarted.';
+// Start of the controlled clock.
+const START = Date.parse('2026-01-15T20:15:00Z');
 
-// What is wrong with the layout of the open dialog, else of the whole page (empty = fine).
-function layout() {
-  const root = document.querySelector('dialog[open]') ?? document.getElementById('UploadShaperConfigPage');
+// What is wrong with the layout of the given part, else of the open dialog, else of the whole page (empty = fine).
+function layout(part) {
+  const root = document.querySelector(part || 'dialog[open]') ?? document.getElementById('UploadShaperConfigPage');
   const problems = [];
   if (document.documentElement.scrollWidth > innerWidth) { problems.push('horizontal overflow'); }
   const name = (el) => (el.textContent.trim() || el.id || el.tagName).replace(/\s+/g, ' ').slice(0, 50);
@@ -75,6 +77,29 @@ async function refresh(page) {
   await idle(page);
 }
 
+// A refresh while the clock is controlled: the mock answers after 150 ms.
+async function refreshAt(page) {
+  await page.evaluate(() => document.getElementById('us-refresh').click());
+  await page.clock.runFor(200);
+  await idle(page);
+}
+// Changes the mock stream of a user; its position counts from now.
+const setStream = (page, user, values) => page.evaluate(([u, v]) => {
+  Object.assign(window.__model.Streams.find((t) => t.UserName === u), { positionAt: Date.now() }, v);
+}, [user, values]);
+
+// The playback position of a card: the whole part, its bar and its text.
+function position(page, user) {
+  const part = card(page, user).li.locator('.us-position');
+  const time = part.locator('.us-position-time');
+  return {
+    part,
+    bar: part.locator('.us-position-track'),
+    text: () => time.textContent(),
+    name: () => part.getAttribute('aria-label'),
+  };
+}
+
 // The card of the stream of a user and its parts.
 function card(page, user) {
   const li = page.locator(`#us-streams li.us-stream:has(button[aria-label*=", ${user}, "])`).first();
@@ -97,7 +122,7 @@ const confirm = (page) => page.click('#us-action-confirm');
 const CHECKS = {
   async 'layout of the states'(open) {
     for (const [scenario, theme] of [['cards-actions'], ['cards-actions', 'light'], ['states'], ['paused-mixed'], ['stop-unreadable'], ['restart-blocked'], ['adopted'],
-      ['client-limit'], ['client-limit', 'light']]) {
+      ['client-limit'], ['client-limit', 'light'], ['playback'], ['playback', 'light']]) {
       const page = await open(scenario, theme);
       await fits(page, `${scenario} ${theme ?? ''}`);
     }
@@ -319,6 +344,7 @@ const CHECKS = {
     await alex.restart.click();
     await confirm(page);
     await has(alex.restart, 'Restarting…');
+    await idle(page);   // else the refresh below is ignored while the request of the dialog still runs
     await page.evaluate(() => document.activeElement.blur());
     // Gone for a moment, then listed anew.
     const stream = await page.evaluate(() => window.__model.Streams.pop());
@@ -461,22 +487,252 @@ const CHECKS = {
     await fits(page, 'inactive plugin');
   },
 
-  expected: { 'restart refused (409) and stream gone (404)': 2, 'failed action': 4 },
+  async 'playback position: format'(open) {
+    const page = await open('playback', undefined, true);
+    const alex = position(page, 'alex');
+    // Without a runtime: no bar, and the hour appears once the position reaches it.
+    await setStream(page, 'alex', { PositionSeconds: 3599, RuntimeSeconds: null });
+    await refreshAt(page);
+    assert.equal(await alex.text(), '59:59');
+    assert.equal(await alex.name(), 'Playback position 59:59');
+    assert.ok(await alex.bar.isHidden());
+    await page.clock.runFor(1000);
+    assert.equal(await alex.text(), '1:00:00');
+    for (const [runtime, text] of [[3599, '12:34 / 59:59'], [3600, '0:12:34 / 1:00:00'], [36000, '0:12:34 / 10:00:00']]) {
+      await setStream(page, 'alex', { PositionSeconds: 754, RuntimeSeconds: runtime });
+      await refreshAt(page);
+      assert.equal(await alex.text(), text);
+      assert.ok(await alex.bar.isVisible());
+    }
+    await setStream(page, 'alex', { PositionSeconds: 2708, RuntimeSeconds: 2710 });
+    await refreshAt(page);
+    await page.clock.runFor(5000);
+    assert.equal(await alex.text(), '45:10 / 45:10', 'never above the runtime');
+    assert.equal(await alex.bar.locator('.us-position-fill').evaluate((el) => el.style.width), '100%');
+  },
+
+  async 'playback position: counting'(open) {
+    const page = await open('playback', undefined, true);
+    const [alex, tom, anna] = ['alex', 'tom', 'anna'].map((u) => position(page, u));
+    const inactive = card(page, 'firstname.lastname@example-family.example.org').li.locator('.us-position-time');
+    await setStream(page, 'alex', { PositionSeconds: 1000 });
+    await setStream(page, 'anna', { PositionSeconds: 1000 });
+    await refreshAt(page);
+    assert.equal(await alex.text(), '16:40 / 45:10');
+    await page.evaluate(() => {
+      const root = document.getElementById('UploadShaperConfigPage');
+      window.__card = root.querySelector('#us-streams > li');
+      window.__changes = [];
+      new MutationObserver((all) => window.__changes.push(...all.map((m) => {
+        const el = m.target.nodeType === 1 ? m.target : m.target.parentElement;
+        return el.closest('.us-position') ? '' : el.outerHTML.slice(0, 80);
+      }))).observe(root, { subtree: true, childList: true, attributes: true, characterData: true });
+    });
+    const announced = await page.locator('#us-announce').textContent();
+    await page.clock.runFor(3000);
+    assert.equal(await alex.text(), '16:43 / 45:10');
+    assert.equal(await anna.text(), '16:43');
+    assert.equal(await alex.name(), 'Playback position 16:43 of 45:10');
+    assert.equal(await tom.text(), '0:12:34 / 1:45:10 \u00b7 Paused');
+    assert.equal(await tom.name(), 'Playback position 0:12:34 of 1:45:10, paused');
+    assert.ok(await tom.part.isVisible());
+    assert.equal(await inactive.textContent(), '9:59:59 / 10:00:00 \u00b7 Paused');
+    assert.ok(await position(page, 'lena').part.isHidden(), 'releasing');
+    assert.ok(await position(page, 'nina').part.isHidden(), 'position unknown');
+    assert.ok(await alex.bar.isVisible());
+    assert.ok(await anna.bar.isHidden(), 'no bar without a runtime');
+
+    const changes = await page.evaluate(() => window.__changes);
+    assert.ok(changes.length > 0, 'the ticks changed something');
+    assert.deepEqual(changes.filter(Boolean), [], 'a tick changes the position only');
+    assert.ok(await page.evaluate(() => window.__card === document.querySelector('#us-streams > li')), 'same card');
+    assert.equal(await alex.part.getAttribute('role'), 'img');
+    assert.equal(await alex.part.evaluate((el) => !!el.closest('[aria-live], [role="status"], [role="alert"], [role="log"]')), false);
+    assert.equal(await page.locator('#us-announce').textContent(), announced);
+  },
+
+  async 'playback position: corrections'(open) {
+    const page = await open('playback', undefined, true);
+    const alex = position(page, 'alex');
+    const status = async (values) => {
+      await setStream(page, 'alex', values);
+      await refreshAt(page);
+      return alex.text();
+    };
+    assert.equal(await status({ PositionSeconds: 1000 }), '16:40 / 45:10');
+    await page.clock.runFor(4000);
+    assert.equal(await status({ PositionSeconds: 1002 }), '16:44 / 45:10', '2 s behind: no jump back');
+    await page.clock.runFor(1000);
+    assert.equal(await alex.text(), '16:45 / 45:10', 'and counts on');
+    assert.equal(await status({ PositionSeconds: 1002 }), '16:42 / 45:10', '3 s behind');
+    assert.equal(await status({ PositionSeconds: 1032 }), '17:12 / 45:10', '30 s ahead');
+    assert.equal(await status({ PositionSeconds: 1031, ItemId: 'next' }), '17:11 / 45:10', 'another item');
+  },
+
+  async 'playback position: stale status'(open) {
+    const page = await open('playback', undefined, true);
+    const alex = position(page, 'alex');
+    await setStream(page, 'alex', { PositionSeconds: 1000 });
+    await refreshAt(page);
+    await page.evaluate(() => {
+      window.__getJSON = window.ApiClient.getJSON;
+      window.ApiClient.getJSON = () => Promise.reject({ status: 500 });
+    });
+    await refreshAt(page);
+    await page.clock.runFor(5000);
+    assert.equal(await alex.text(), '16:40 / 45:10', 'stands still');
+    await page.evaluate(() => { window.ApiClient.getJSON = window.__getJSON; });
+    await setStream(page, 'alex', { PositionSeconds: 1100 });
+    await refreshAt(page);
+    await page.clock.runFor(2000);
+    assert.equal(await alex.text(), '18:22 / 45:10');
+  },
+
+  async 'playback position: one timer, only while visible'(open) {
+    const page = await open('playback', undefined, true);
+    const alex = position(page, 'alex');
+    await page.evaluate(() => {
+      const set = window.setInterval.bind(window), clear = window.clearInterval.bind(window);
+      window.__intervals = new Set();
+      window.setInterval = (...args) => { const id = set(...args); window.__intervals.add(id); return id; };
+      window.clearInterval = (id) => { window.__intervals.delete(id); clear(id); };
+    });
+    const timers = () => page.evaluate(() => window.__intervals.size);
+    for (let i = 0; i < 3; i++) { await refreshAt(page); }
+    assert.equal(await timers(), 1);
+    const tabHidden = (hidden) => page.evaluate((h) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    for (const [leave, back] of [[() => page.evaluate(() => window.__hide()), () => page.evaluate(() => window.__show())],
+      [() => tabHidden(true), () => tabHidden(false)]]) {
+      await leave();
+      assert.equal(await timers(), 0);
+      const shown = await alex.text();
+      await page.clock.runFor(5000);
+      assert.equal(await alex.text(), shown, 'stands still');
+      await back();
+      await page.clock.runFor(200);
+      await idle(page);
+      assert.equal(await timers(), 1);
+    }
+  },
+
+  async 'playback position during a restart'(open) {
+    const page = await open('playback', undefined, true);
+    const alex = position(page, 'alex');
+    await hold(page);
+    const rounds = [
+      { button: card(page, 'alex').restart, from: 1000, during: '17:10 / 45:10', resumed: '18:20 / 45:10', later: '18:22 / 45:10' },
+      { button: page.locator('#us-restart'), from: 2000, during: '33:50 / 45:10', resumed: '35:00 / 45:10', later: '35:02 / 45:10' },
+    ];
+    for (const { button, from, during, resumed, later } of rounds) {
+      await setStream(page, 'alex', { PositionSeconds: from, RuntimeSeconds: 2710 });
+      await refreshAt(page);
+      const before = await alex.text();
+      await button.click();
+      await page.clock.runFor(200);
+      await idle(page);
+      await confirm(page);
+      await page.clock.runFor(3000);
+      assert.equal(await alex.text(), before, 'stands still right after confirming');
+      // A status during the restart sets the value, but does not start the counting.
+      await setStream(page, 'alex', { PositionSeconds: from + 30 });
+      await refreshAt(page);
+      assert.equal(await alex.text(), during);
+      await page.clock.runFor(3000);
+      assert.equal(await alex.text(), during, 'stands still after a status during the restart');
+      // The old playback has stopped, the new one is not reported yet.
+      await setStream(page, 'alex', { State: 'Releasing', ReleasingInSeconds: 25, PositionSeconds: null, RuntimeSeconds: null });
+      await refreshAt(page);
+      assert.ok(await alex.part.isHidden(), 'releasing');
+      await setStream(page, 'alex', { State: 'Pending', ReleasingInSeconds: null });
+      await refreshAt(page);
+      await page.clock.runFor(3000);
+      assert.ok(await alex.part.isVisible());
+      assert.equal(await alex.text(), during, 'the last value, standing still');
+      assert.ok(await position(page, 'nina').part.isHidden(), 'nothing to keep');
+      await setStream(page, 'alex', { State: 'Active', PositionSeconds: from + 100, RuntimeSeconds: 2710 });
+      await release(page);
+      await page.clock.runFor(200);
+      await idle(page);
+      assert.equal(await alex.text(), resumed);
+      await page.clock.runFor(2000);
+      assert.equal(await alex.text(), later, 'counts on');
+    }
+  },
+
+  async 'playback position of a stream that a restart of all leaves out'(open) {
+    const page = await open('playback', undefined, true);
+    const [alex, anna] = ['alex', 'anna'].map((u) => position(page, u));
+    await setStream(page, 'alex', { PositionSeconds: 1000 });
+    await setStream(page, 'anna', { PositionSeconds: 1000, Block: 'ClientTooOld' });
+    await refreshAt(page);
+    await hold(page);
+    await page.click('#us-restart');
+    await page.clock.runFor(200);
+    await idle(page);
+    await confirm(page);
+    await page.clock.runFor(3000);
+    assert.equal(await alex.text(), '16:40 / 45:10', 'restarted: stands still');
+    assert.equal(await anna.text(), '16:43', 'blocked: counts on');
+    // The same after a status during the restart.
+    await setStream(page, 'alex', { PositionSeconds: 1030 });
+    await setStream(page, 'anna', { PositionSeconds: 1100 });
+    await refreshAt(page);
+    await page.clock.runFor(2000);
+    assert.equal(await alex.text(), '17:10 / 45:10');
+    assert.equal(await anna.text(), '18:22');
+    await release(page);
+  },
+
+  async 'playback position between a restart and the next status'(open) {
+    for (const restart of [(page) => card(page, 'alex').restart, (page) => page.locator('#us-restart')]) {
+      const page = await open('playback', undefined, true);
+      const alex = position(page, 'alex');
+      await setStream(page, 'alex', { PositionSeconds: 1000 });
+      await refreshAt(page);
+      await hold(page);
+      await restart(page).click();
+      await page.clock.runFor(200);
+      await idle(page);
+      await confirm(page);
+      await page.clock.runFor(3000);
+      // The status after the restart is not answered.
+      await page.evaluate(() => { window.ApiClient.getJSON = () => new Promise(() => {}); });
+      await release(page);
+      await restart(page).filter({ hasNotText: 'Restarting' }).waitFor();
+      await page.clock.runFor(3000);
+      assert.equal(await alex.text(), '16:40 / 45:10', 'no jump forward after the restart');
+    }
+  },
+
+  async 'playback position at 200 % text'(open) {
+    const page = await open('playback');
+    await page.addStyleTag({ content: 'html { font-size: 200% } body { font-size: 1rem }' });
+    // Only the cards: the legend of the overview already overlaps at this size.
+    assert.deepEqual(await page.evaluate(layout, '#us-streams'), []);
+  },
+
+  expected: { 'restart refused (409) and stream gone (404)': 2, 'failed action': 4, 'playback position: stale status': 1 },
 };
 
 async function run(browser, origin, size, check, name) {
   const contexts = [], errors = [];
-  const open = async (scenario, theme) => {
+  // With "clock" the test moves the time itself (page.clock.runFor).
+  const open = async (scenario, theme, clock) => {
     const context = await browser.newContext({ viewport: size, colorScheme: 'dark', reducedMotion: 'reduce', locale: 'en-US' });
     contexts.push(context);
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
     page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') { errors.push(m.text()); } });
     page.on('pageerror', (e) => errors.push('page error: ' + e.message));
+    if (clock) { await page.clock.install({ time: START }); }
     await page.goto(`${origin}/tools/ui-harness/harness.html?scenario=${scenario}&clean=1${theme ? '&theme=' + theme : ''}`);
     assert.equal(await page.evaluate(() => document.documentElement.dataset.scenario), scenario, 'unknown scenario');
     await idle(page);
     await page.locator('#us-streams > li').first().waitFor();
+    if (clock) { await page.clock.pauseAt(START + 5000); }
     return page;
   };
   try {

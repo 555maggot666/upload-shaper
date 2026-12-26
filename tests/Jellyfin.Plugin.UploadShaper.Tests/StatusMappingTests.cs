@@ -54,8 +54,13 @@ public class StatusMappingTests
         long id, Guid user, long rateBps, long? budgetBps, bool unlimited = false, Guid itemId = default, double? progress = null) =>
         new(id, new DownloadInfo(user, itemId, "Phone", "Web"), T.T0, rateBps, budgetBps, unlimited, progress);
 
-    private static PlaybackSession Session(int session, int item, PlaybackMethod method, bool? videoDirect = null, long? targetBps = null) =>
-        new(T.Sess(session).UserId, T.Sess(session).DeviceId, T.Item(item), method, videoDirect, targetBps);
+    private static PlaybackSession Session(
+        int session, int item, PlaybackMethod? method, bool? videoDirect = null, long? targetBps = null,
+        double? position = null, double? runtime = null, bool paused = false) =>
+        new(T.Sess(session).UserId, T.Sess(session).DeviceId, T.Item(item), method, videoDirect, targetBps,
+            paused, Ticks(position), Ticks(runtime));
+
+    private static long? Ticks(double? seconds) => seconds is { } value ? TimeSpan.FromSeconds(value).Ticks : null;
 
     [Fact]
     public void Paused_streams_report_the_pause_and_an_inactive_one_reserves_nothing()
@@ -208,6 +213,75 @@ public class StatusMappingTests
         var upper = Session(1, 1, PlaybackMethod.DirectPlay) with { DeviceId = "DEV1" };
 
         Assert.Null(Assert.Single(Build(service, null, upper).Streams).Playback);
+    }
+
+    [Theory]
+    [InlineData(754.9, 2710.0, 754L, 2710L)]
+    [InlineData(754.0, null, 754L, null)]
+    [InlineData(null, 2710.0, null, 2710L)]
+    public void Position_and_runtime_are_whole_seconds_rounded_down(
+        double? position, double? runtime, long? expectedPosition, long? expectedRuntime)
+    {
+        var service = Service();
+        service.Acquire(T.Req(1, sourceMbps: 5));
+
+        var stream = Assert.Single(
+            Build(service, null, Session(1, 1, PlaybackMethod.DirectPlay, position: position, runtime: runtime)).Streams);
+
+        Assert.Equal((expectedPosition, expectedRuntime, false), (stream.PositionSeconds, stream.RuntimeSeconds, stream.Paused));
+    }
+
+    [Fact]
+    public void Without_a_session_on_the_item_there_is_no_position()
+    {
+        var service = Service();
+        service.Acquire(T.Req(1, item: 1, sourceMbps: 5));
+        var otherItem = Session(1, 2, PlaybackMethod.DirectPlay, position: 10, runtime: 600, paused: true);
+
+        foreach (var stream in new[] { Build(service, null, otherItem), Build(service) }.Select(s => Assert.Single(s.Streams)))
+        {
+            Assert.Equal(((long?)null, (long?)null, (bool?)null), (stream.PositionSeconds, stream.RuntimeSeconds, stream.Paused));
+        }
+    }
+
+    [Fact]
+    public void A_session_without_a_play_method_still_has_a_position()
+    {
+        var service = Service();
+        service.Acquire(T.Req(1, sourceMbps: 5));
+
+        var stream = Assert.Single(Build(service, null, Session(1, 1, null, position: 10, runtime: 600)).Streams);
+
+        Assert.Null(stream.Playback);
+        Assert.Equal((10L, 600L), (stream.PositionSeconds, stream.RuntimeSeconds));
+    }
+
+    [Fact]
+    public void A_session_with_a_play_method_wins_over_one_without()
+    {
+        var service = Service();
+        service.Acquire(T.Req(1, sourceMbps: 5));
+
+        var stream = Assert.Single(Build(
+            service, null, Session(1, 1, null, position: 10), Session(1, 1, PlaybackMethod.DirectPlay, position: 20)).Streams);
+
+        Assert.NotNull(stream.Playback);
+        Assert.Equal(20L, stream.PositionSeconds);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_paused_player_is_marked_also_on_an_inactive_stream(bool inactive)
+    {
+        var service = Service();
+        service.Acquire(T.Req(1, sourceMbps: 5));
+        service.Confirm(T.Sess(1), null, _now);
+        _time.Advance(TimeSpan.FromMinutes(inactive ? 11 : 1));
+
+        var stream = Assert.Single(Build(service, null, Session(1, 1, PlaybackMethod.DirectPlay, position: 10, paused: true)).Streams);
+
+        Assert.Equal((inactive ? "Inactive" : "Active", (bool?)true, 10L), (stream.State, stream.Paused, stream.PositionSeconds));
     }
 
     [Theory]

@@ -10,7 +10,7 @@
     'stored-download', 'saver-on', 'saver-off', 'saver-fail', 'saver-settings', 'saver-lost',
     'stop-full', 'stop-partial', 'stop-none', 'stop-unsupported', 'stop-unreadable',
     'cards-actions', 'restart-full', 'restart-partial', 'restart-none', 'restart-blocked',
-    'paused-active', 'paused-inactive', 'paused-mixed', 'adopted', 'client-limit',
+    'paused-active', 'paused-inactive', 'paused-mixed', 'adopted', 'client-limit', 'playback',
     'showcase', 'showcase-downloads', 'showcase-saver', 'showcase-paused', 'showcase-phone', 'showcase-settings'];
   var params = new URLSearchParams(location.search);
   var scenario = params.get('scenario') || 'several';
@@ -47,11 +47,13 @@
   // What a transcode reserves: the app's maximum, else the source, at most the limit.
   var reservation = function (t) { return Math.min(t.ClientMaxMbps ?? t.SourceMbps ?? t.LimitMbps, t.LimitMbps); };
   // Stream after the status contract; "age" = seconds since the start, ReservedMbps defaults to reservation().
+  // PositionSeconds is the position at "positionAt"; statusStream() counts it on.
   function stream(o) {
     var t = {
       Key: o.UserName + '|' + o.DeviceName, ItemId: 'item' + (++seq), ClientName: 'Jellyfin Web',
       SeriesName: null, SeasonNumber: null, EpisodeNumber: null, ImageItemId: null, ImageTag: null,
-      SourceMbps: null, ClientMaxMbps: null, State: 'Active', ReleasingInSeconds: null, PausedForSeconds: null, Playback: null
+      SourceMbps: null, ClientMaxMbps: null, State: 'Active', ReleasingInSeconds: null, PausedForSeconds: null, Playback: null,
+      PositionSeconds: null, RuntimeSeconds: null, positionAt: Date.now()
     };
     Object.keys(o).forEach(function (k) { t[k] = o[k]; });
     t.SinceUtc = new Date(Date.now() - t.age * 1000).toISOString();
@@ -330,6 +332,16 @@
       arrival(asked({ SourceMbps: null })),
       severance(asked({ ReservedMbps: 8.24, Playback: DIRECT })),
       andor(asked({ State: 'Pending', age: 6, Playback: null }))];
+  } else if (scenario === 'playback') {
+    // Playback position on the cards: playing, paused, runtime unknown, longest texts, and two that show none.
+    model.Streams = [
+      dune({ PositionSeconds: 754, RuntimeSeconds: 2710 }),
+      arrival({ PositionSeconds: 754, RuntimeSeconds: 6310, PausedForSeconds: 180 }),
+      severance({ PositionSeconds: 754 }),
+      longOne({ State: 'Inactive', PausedForSeconds: 1500, age: 2400, PositionSeconds: 35999, RuntimeSeconds: 36000 }),
+      andor({ ReleasingInSeconds: 25, PositionSeconds: 100, RuntimeSeconds: 3000 }),
+      dune({ UserName: 'nina', DeviceName: 'Tablet', RuntimeSeconds: 2710 })
+    ];
   } else if (scenario === 'adopted') {
     // Four streams that were already running (no limit, so ReservedMbps is given; Jellyfin leaves LimitMbps out) and a normal one.
     var running = { LimitMbps: undefined, Reason: 'AlreadyRunning', AvailableAtStartMbps: 0, age: 90 };
@@ -399,6 +411,13 @@
   function statusStream(t) {
     var s = Object.assign({ Playing: isPlaying(t) }, t);
     if (s.Playing) { s.RestartBlocked = restartBlocked(t); }
+    if (t.PositionSeconds !== null || t.RuntimeSeconds !== null) {
+      s.Paused = t.PausedForSeconds !== null;
+      if (t.PositionSeconds !== null && !s.Paused) {
+        s.PositionSeconds = Math.min(t.PositionSeconds + Math.floor((Date.now() - t.positionAt) / 1000), t.RuntimeSeconds ?? Infinity);
+      }
+    }
+    delete s.positionAt;
     delete s.Block;
     delete s.NoStop;
     return s;

@@ -360,6 +360,8 @@ reports are ignored until the app has reported a position of at least 5 s, for a
 position is the start position plus the time since the app's first progress report that was not paused. Later, a position near
 zero counts as a seek.
 
+The stream cards show this same position, and the page counts on between two status requests.
+
 ### Apps with a second session
 
 Some apps play in a session that cannot be controlled remotely and have a second one that can. Such a player is restarted

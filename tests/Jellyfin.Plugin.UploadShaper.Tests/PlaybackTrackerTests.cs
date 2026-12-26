@@ -387,6 +387,19 @@ public class PlaybackTrackerTests
             Key, new PlaybackProgressEventArgs { Session = _session, MediaInfo = item, PlaybackPositionTicks = Ticks(100) }, true);
 
         Assert.Equal(100, Position);
+        Assert.Null(Current!.RunTimeTicks);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_runtime_is_named_in_the_gap_and_with_a_named_item(bool named)
+    {
+        Start();
+        _session.NowPlayingItem = named ? new BaseItemDto { Id = T.Item(1) } : null;
+
+        // A named item without a runtime keeps the reported one.
+        Assert.Equal(Ticks(600), Current!.RunTimeTicks);
     }
 
     [Theory]

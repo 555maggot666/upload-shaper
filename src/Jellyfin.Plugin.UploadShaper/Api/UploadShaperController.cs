@@ -339,7 +339,8 @@ public class UploadShaperController : ControllerBase
         IReadOnlyList<RemoteStreamDto>? remoteStreams,
         DateTimeOffset now)
     {
-        var session = sessions.FirstOrDefault(s =>
+        // A device can have several sessions on the item; only one with a play method fills the Playback line.
+        var session = sessions.OrderBy(s => s.Method is null).FirstOrDefault(s =>
             s.UserId == t.Session.UserId
             && string.Equals(s.DeviceId, t.Session.DeviceId, StringComparison.Ordinal)
             && s.ItemId == t.ItemId);
@@ -360,7 +361,7 @@ public class UploadShaperController : ControllerBase
             t.ClientMaxBps is { } clientMax ? Mbps(clientMax) : null,
             t.Reason.ToString(),
             Mbps(t.AvailableAtStartBps),
-            session is null ? null : new PlaybackDto(session.Method.ToString(), session.VideoDirect, session.TargetBps is { } target ? Mbps(target) : null),
+            session?.Method is { } method ? new PlaybackDto(method.ToString(), session.VideoDirect, session.TargetBps is { } target ? Mbps(target) : null) : null,
             t.UserName,
             t.DeviceName,
             t.ClientName,
@@ -376,7 +377,10 @@ public class UploadShaperController : ControllerBase
                 ? (int)pausedFor.TotalSeconds
                 : null,
             remote is not null,
-            remote?.RestartBlocked);
+            remote?.RestartBlocked,
+            session?.PositionTicks / TimeSpan.TicksPerSecond,
+            session?.RunTimeTicks / TimeSpan.TicksPerSecond,
+            session?.Paused);
     }
 
     /// <summary>Highest configured stream limit from the raw values; 0 = unknown.</summary>

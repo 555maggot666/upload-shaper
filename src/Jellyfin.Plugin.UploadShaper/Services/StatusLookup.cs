@@ -15,7 +15,7 @@ public interface IStatusLookup
     /// <summary>Series and episode info plus image tag; null if the item is missing or the query fails.</summary>
     ItemDetails? GetItemDetails(Guid itemId);
 
-    /// <summary>Playing sessions with their play method; sessions without a device or item are left out.</summary>
+    /// <summary>Playing sessions with play method and position; sessions without a device or item are left out.</summary>
     IReadOnlyList<PlaybackSession> GetPlayback();
 }
 
@@ -26,9 +26,15 @@ public sealed record ItemDetails(string? Name, string? SeriesName, int? Season, 
 
 public enum PlaybackMethod { DirectPlay, DirectStream, Transcode }
 
+/// <param name="Method">Null = not known.</param>
 /// <param name="VideoDirect">Transcode only: the video is not re-encoded; else null.</param>
 /// <param name="TargetBps">Transcode only: target bitrate of the transcode (bit/s); null = unknown.</param>
-public sealed record PlaybackSession(Guid UserId, string DeviceId, Guid ItemId, PlaybackMethod Method, bool? VideoDirect, long? TargetBps);
+/// <param name="Paused">The state in the player.</param>
+/// <param name="PositionTicks">Estimated for now; null = unknown.</param>
+/// <param name="RunTimeTicks">Runtime of the item; null = unknown.</param>
+public sealed record PlaybackSession(
+    Guid UserId, string DeviceId, Guid ItemId, PlaybackMethod? Method, bool? VideoDirect, long? TargetBps,
+    bool Paused, long? PositionTicks, long? RunTimeTicks);
 
 public sealed class StatusLookup : IStatusLookup
 {
@@ -87,24 +93,28 @@ public sealed class StatusLookup : IStatusLookup
             {
                 try
                 {
-                    if (session.DeviceId is null || _tracker.Of(session) is not { Method: { } method } playback)
+                    if (session.DeviceId is null || _tracker.Of(session) is not { } playback)
                     {
                         continue;
                     }
 
-                    var transcode = method == JellyfinPlayMethod.Transcode;
+                    var transcode = playback.Method == JellyfinPlayMethod.Transcode;
                     result.Add(new PlaybackSession(
                         session.UserId,
                         session.DeviceId,
                         playback.Item.Id,
-                        method switch
+                        playback.Method switch
                         {
+                            null => null,
                             JellyfinPlayMethod.Transcode => PlaybackMethod.Transcode,
                             JellyfinPlayMethod.DirectStream => PlaybackMethod.DirectStream,
                             _ => PlaybackMethod.DirectPlay,
                         },
                         transcode ? session.TranscodingInfo?.IsVideoDirect : null,
-                        transcode ? session.TranscodingInfo?.Bitrate : null));
+                        transcode ? session.TranscodingInfo?.Bitrate : null,
+                        playback.Paused,
+                        playback.PositionTicks,
+                        playback.RunTimeTicks));
                 }
                 catch (Exception ex)
                 {
@@ -124,7 +134,7 @@ public sealed class StatusLookup : IStatusLookup
     {
         if (_throttle.ShouldLog("sessions" + ex.GetType().Name + ex.Message))
         {
-            _logger.LogWarning(ex, "Upload Shaper: Could not read the sessions for the status view, the play method is omitted.");
+            _logger.LogWarning(ex, "Upload Shaper: Could not read the sessions for the status view, the play method and the position are omitted.");
         }
     }
 

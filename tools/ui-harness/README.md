@@ -28,7 +28,9 @@ Scenarios via `?scenario=` (default `several`):
 - Measurement: `measurement-stale`, `measurement-down`, `measurement-invalid`, `measurement-off` (no URL configured).
 - Cards: `no-cover` (one stream without image, one with a broken image URL), `unknown-bitrate`, `states` (starting, ending, direct stream, transcode, no playback session),
   `client-limit` (apps that ask for less than the source: transcode, the longest numbers, unknown source, direct play that
-  still reserves the source, waiting for playback).
+  still reserves the source, waiting for playback), `playback` (playback position: playing, paused, runtime unknown, the longest
+  texts on an inactive stream, and two cards that show none: ending and position unknown; it counts on with the clock and
+  follows `PositionSeconds`, `RuntimeSeconds` and `PausedForSeconds` in `__model`, with `positionAt = Date.now()` for a new position).
 - Paused streams: `paused-active` (one stream paused for 3 min, still reserved), `paused-inactive` (only one inactive stream, paused
   for 25 min), `paused-mixed` (playing, paused and inactive with a long title, one download).
 - Already running streams: `adopted` (no limit and no bar: direct play, transcode, unknown bitrate paused for 3 min with a long

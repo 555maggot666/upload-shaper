@@ -46,7 +46,8 @@ Example, with one episode stream and one download:
       "ImageItemId": "...", "ImageTag": "...", "SourceMbps": 14.2, "Reason": "CappedAtHighest",
       "AvailableAtStartMbps": 27, "Playback": { "Method": "Transcode", "VideoDirect": false, "TargetMbps": 9.5 },
       "UserName": "...", "DeviceName": "...", "ClientName": "...", "ItemName": "...",
-      "LimitMbps": 10, "ReservedMbps": 10, "State": "Active", "SinceUtc": "...", "Playing": true
+      "LimitMbps": 10, "ReservedMbps": 10, "State": "Active", "SinceUtc": "...", "Playing": true,
+      "PositionSeconds": 754, "RuntimeSeconds": 2710, "Paused": false
     }
   ],
   "Warnings": [ { "Kind": "Global", "LimitMbps": 4.5 } ],
@@ -136,6 +137,10 @@ Example, with one episode stream and one download:
 - `PausedForSeconds`: only for a paused `Active` or `Inactive` stream, the length of the current pause.
 - `Playback`: left out unless a matching session with a known play method is running. `Method` is `DirectPlay`, `DirectStream`
   or `Transcode`; `VideoDirect` (video not re-encoded) and `TargetMbps` (target bitrate) are set for transcodes only.
+- `PositionSeconds`, `RuntimeSeconds`: playback position and runtime of the item in whole seconds, each left out if unknown or
+  if the session plays another item. The position is estimated up to the moment of the answer.
+- `Paused`: whether the player is paused; left out unless a matching session is playing the item. `PausedForSeconds` is about the
+  reservation's pause.
 - `Playing`: a remote session with this `Key` is playing the item, so it can be stopped. `false` also while the sessions cannot
   be read. Like `RemoteStreams`, it stays `true` in the [gap after a restart](how-it-works.md#stream-lifecycle), although
   Jellyfin's session shows nothing.

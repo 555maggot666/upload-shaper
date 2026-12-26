@@ -44,7 +44,7 @@ npm run images --prefix tools/screenshots
 ```
 
 `npm run check --prefix tools/screenshots` drives the harness at 390x844 and 1440x900 and checks the restart and stop buttons,
-their dialogs and the layout.
+their dialogs, the playback position on the stream cards and the layout.
 
 Regenerate the images after every UI change. Details and options are in the
 [screenshot tool README](../tools/screenshots/README.md).

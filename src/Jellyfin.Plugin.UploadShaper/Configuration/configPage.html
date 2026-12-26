@@ -113,7 +113,7 @@
 
                 .us-streams { list-style: none; margin: 0 0 .75rem; padding: 0; display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
                 .us-stream { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: .5rem .75rem; align-content: start; min-width: 0; padding: .85rem; border: 1px solid var(--us-border); border-radius: .5rem; background: var(--us-surface); }
-                .us-stream > .us-rate, .us-stream > .us-reason, .us-stream > .us-pause, .us-stream > .us-line, .us-stream > .us-nums { grid-column: 1 / -1; }
+                .us-stream > .us-position, .us-stream > .us-rate, .us-stream > .us-reason, .us-stream > .us-pause, .us-stream > .us-line, .us-stream > .us-nums { grid-column: 1 / -1; }
                 .us-cover { position: relative; display: flex; align-items: center; justify-content: center; width: 56px; height: 84px; aspect-ratio: 2 / 3; border: 1px solid var(--us-border); border-radius: .3rem; background: var(--us-surface); font-size: 1.5rem; font-weight: 700; }
                 .us-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
                 .us-cover-missing img { display: none; }
@@ -121,6 +121,10 @@
                 .us-page .us-title { margin: 0; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
                 .us-page .us-sub { margin: .15rem 0 0; font-size: .95rem; overflow-wrap: anywhere; }
                 .us-page .us-meta { margin: .4rem 0 0; font-size: .875rem; overflow-wrap: anywhere; }
+                /* Playback position: a thin neutral bar over the full card width, the time below it. */
+                .us-position-track { height: .25rem; margin: 0 0 .25rem; border-radius: .125rem; background: var(--us-border); overflow: hidden; }
+                .us-position-fill { display: block; height: 100%; background: currentColor; opacity: .78; }
+                .us-page .us-position-time { margin: 0; font-size: .875rem; font-variant-numeric: tabular-nums; }
                 .us-rate { min-width: 0; }
                 .us-rate-track { position: relative; height: .75rem; margin: 0 0 .4rem; border: 1px solid var(--us-border); border-radius: .4rem; background: var(--us-surface); overflow: hidden; }
                 .us-rate-fill, .us-rate-over, .us-rate-mark { position: absolute; top: 0; bottom: 0; }
@@ -137,6 +141,7 @@
                 .us-inactive .us-cover { opacity: .55; filter: grayscale(1); }
                 .us-inactive .us-title, .us-inactive .us-sub { opacity: .78; }
                 .us-inactive .us-rate-fill { background: var(--us-free-border); }
+                .us-inactive .us-position-fill { opacity: .55; }
 
                 /* Downloads below the streams, same cards with a label and two numbers side by side. */
                 .us-dl-section { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--us-border); }
@@ -923,6 +928,8 @@
                 var lastStamp = '';
                 var cards = new Map();  // Key -> <li>, kept between refreshes
                 var downloadCards = new Map();
+                var clock = null;       // interval that counts the playback positions on
+                var clockStart = 0;     // when the shown status was rendered
                 var manualLoad = false; // the running request was asked for by the user
                 var announced = null;
                 var lastStatus = null;
@@ -1185,6 +1192,12 @@
                     var meta = make('p', 'us-meta us-muted');
                     head.main.append(meta);
 
+                    var position = make('div', 'us-position'), posTrack = make('div', 'us-position-track');
+                    var posFill = make('span', 'us-position-fill'), time = make('p', 'us-position-time us-muted');
+                    position.setAttribute('role', 'img');
+                    posTrack.append(posFill);
+                    position.append(posTrack, time);
+
                     var rate = make('div', 'us-rate');
                     var bar = createTrack();
                     bar.track.setAttribute('role', 'img');
@@ -1215,9 +1228,11 @@
                     restart.setAttribute('aria-describedby', block.id);
                     foot.append(buttons, block, result);
 
-                    li.append(rate, reason, pause, line, foot);
+                    li.append(position, rate, reason, pause, line, foot);
                     li._r = Object.assign(head, bar, { meta: meta, rateText: rateText, reason: reason, reasonLabel: reasonLabel, reasonText: reasonText, pause: pause, line: line,
-                        restart: restart, stop: stop, block: block, result: result });
+                        restart: restart, stop: stop, block: block, result: result,
+                        position: position, posTrack: posTrack, posFill: posFill, time: time,
+                        second: null, base: null, counts: false, runtime: 0, paused: false });
                     return li;
                 }
 
@@ -1284,6 +1299,74 @@
                     updateCover(r, t, title);
                 }
 
+                // ---------- Playback position ----------
+
+                function clockText(seconds, long) {
+                    var two = function (n) { return (n < 10 ? '0' : '') + n; };
+                    return (long ? Math.floor(seconds / 3600) + ':' : '') + two(Math.floor(seconds / 60) % 60) + ':' + two(seconds % 60);
+                }
+
+                // Runtime 0 = unknown: the position only, without a bar.
+                function drawPosition(r, seconds) {
+                    if (r.runtime) { seconds = Math.min(seconds, r.runtime); }
+                    r.second = seconds;
+                    var long = (r.runtime || seconds) >= 3600;
+                    var time = clockText(seconds, long), total = r.runtime ? clockText(r.runtime, long) : '';
+                    setText(r.time, time + (total ? ' / ' + total : '') + (r.paused ? ' · Paused' : ''));
+                    r.posTrack.hidden = !total;
+                    if (total) { r.posFill.style.width = pct(seconds / r.runtime); }
+                    var label = 'Playback position ' + time + (total ? ' of ' + total : '') + (r.paused ? ', paused' : '');
+                    if (r.position.getAttribute('aria-label') !== label) { r.position.setAttribute('aria-label', label); }
+                }
+
+                // A restart of this stream, alone or with all others, interrupts its playback. Of all others the server leaves
+                // the blocked ones playing, except those already being restarted (Busy).
+                function restartBusy(t) {
+                    var action = actions.get(t.Key);
+                    var withAll = allBusy.restart && (!t.RestartBlocked || t.RestartBlocked === 'Busy');
+                    return withAll || !!(action && action.busy && action.kind === 'restart');
+                }
+
+                // Takes the position of a new status; li._t is still the old one. A value less than 3 s behind what is shown is no
+                // reason to jump back. While a restart switches over nothing plays: the last value stays and stands still.
+                function updatePosition(li, t) {
+                    var r = li._r, position = num(t.PositionSeconds), restarting = restartBusy(t);
+                    var releasing = t.State === 'Releasing';   // shows nothing, but keeps the value
+                    if (li._t && li._t.ItemId !== t.ItemId) { r.second = null; }
+                    if (!releasing && position !== null) {
+                        var ahead = r.second === null ? 0 : r.second - position;
+                        r.runtime = num(t.RuntimeSeconds) || 0;
+                        r.paused = t.Paused === true;
+                        drawPosition(r, ahead > 0 && ahead < 3 ? r.second : position);
+                    } else if (!releasing && !restarting) {
+                        r.second = null;
+                    }
+                    r.base = r.second;
+                    r.counts = !releasing && !restarting && position !== null && !r.paused;
+                    r.position.hidden = releasing || r.second === null;
+                }
+
+                // One timer for all cards, started anew by every status. It only draws the time, the bar and the name.
+                function stopClock() {
+                    if (clock !== null) { clearInterval(clock); clock = null; }
+                }
+
+                function startClock() {
+                    stopClock();
+                    if (!canPoll()) { return; }
+                    clockStart = Date.now();
+                    clock = setInterval(function () {
+                        if (!canPoll()) { stopClock(); return; }
+                        // round: the ticks only jitter around whole seconds after the start.
+                        var passed = Math.max(0, Math.round((Date.now() - clockStart) / 1000));
+                        cards.forEach(function (li) {
+                            // Stands still until the next status, also when the restart has ended before it.
+                            if (restartBusy(li._t)) { li._r.counts = false; }
+                            if (li._r.counts) { drawPosition(li._r, li._r.base + passed); }
+                        });
+                    }, 1000);
+                }
+
                 function updateStream(li, t) {
                     var r = li._r;
                     var limit = num(t.LimitMbps), src = num(t.SourceMbps);
@@ -1315,6 +1398,7 @@
                     var line = lineText(t);
                     setText(r.line, line);
                     r.line.hidden = !line;
+                    updatePosition(li, t);
                     li._t = t;
                     updateActions(li, t);
                 }
@@ -2063,10 +2147,11 @@
                     if (!hasData && !quiet) { setState('Loading status…'); }
                     // Own timeout so a hanging request does not block inFlight forever.
                     withTimeout(ApiClient.getJSON(ApiClient.getUrl('UploadShaper/Status'))).then(function (s) {
-                        if (seq === statusSeq) { process(function (data) { keepInPlace(renderStatus, data); }, s || {}); failing = false; }
+                        if (seq === statusSeq) { process(function (data) { keepInPlace(renderStatus, data); }, s || {}); failing = false; startClock(); }
                     }).catch(function (err) {
                         if (!failing) { console.error('Upload Shaper: loading the status failed', (err && err.cause) || err); }
                         failing = true;
+                        stopClock();   // a stale status does not count on
                         if (seq === statusSeq) { keepInPlace(renderStatusError, err); }
                     }).then(function () {
                         inFlight = false;
@@ -2193,11 +2278,12 @@
                 function onHide() {
                     shown = false;
                     stopPolling();
+                    stopClock();
                     closeDialog();
                 }
                 function onVisibility() {
                     if (!page.isConnected) { document.removeEventListener('visibilitychange', onVisibility); return; }
-                    if (document.hidden) { stopPolling(); } else if (shown) { startPolling(); }
+                    if (document.hidden) { stopPolling(); stopClock(); } else if (shown) { startPolling(); }
                 }
                 ['viewshow', 'pageshow'].forEach(function (n) { page.addEventListener(n, onShow); });
                 ['viewhide', 'pagehide'].forEach(function (n) { page.addEventListener(n, onHide); });

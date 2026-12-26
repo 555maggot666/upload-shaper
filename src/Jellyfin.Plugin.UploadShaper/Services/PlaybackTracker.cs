@@ -8,7 +8,8 @@ namespace Jellyfin.Plugin.UploadShaper.Services;
 
 /// <summary>What a session plays, see <see cref="PlaybackTracker.Of"/>.</summary>
 public sealed record Playback(
-    BaseItemDto Item, bool Paused, long? PositionTicks, string? MediaSourceId, int? AudioStreamIndex, int? SubtitleStreamIndex, PlayMethod? Method);
+    BaseItemDto Item, bool Paused, long? PositionTicks, long? RunTimeTicks, string? MediaSourceId, int? AudioStreamIndex,
+    int? SubtitleStreamIndex, PlayMethod? Method);
 
 /// <summary>
 /// Remembers from the playback events what each session plays, and is the only judge of "is playing". Jellyfin clears a
@@ -260,14 +261,15 @@ public sealed class PlaybackTracker
             {
                 var same = play?.ItemId == item.Id ? play : null;
                 var position = same is { Playing: true } ? same.PositionAt(now) : live?.PositionTicks;
+                var runTime = Positive(item.RunTimeTicks) ?? same?.RunTimeTicks;
                 return new Playback(
-                    item, live?.IsPaused ?? false, BeforeEnd(position, Positive(item.RunTimeTicks) ?? same?.RunTimeTicks),
+                    item, live?.IsPaused ?? false, BeforeEnd(position, runTime), runTime,
                     live?.MediaSourceId, live?.AudioStreamIndex, live?.SubtitleStreamIndex, live?.PlayMethod);
             }
 
             return play is { Playing: true } && now - play.Started <= Gap
                 ? new Playback(
-                    play.Item, play.Paused, BeforeEnd(play.PositionAt(now), play.RunTimeTicks),
+                    play.Item, play.Paused, BeforeEnd(play.PositionAt(now), play.RunTimeTicks), play.RunTimeTicks,
                     play.MediaSourceId, play.AudioStreamIndex, play.SubtitleStreamIndex, play.Method)
                 : null;
         }

@@ -12,6 +12,9 @@
   to Jellyfin instead.
 - The stream card says when the app asked for less than the source. API:
   `ClientMaxMbps` and the reason `FitsClientLimit`. See [API](docs/api.md).
+- The stream cards show how far playback is, as a bar and as position and
+  runtime. The page counts on between two status requests. API:
+  `PositionSeconds`, `RuntimeSeconds` and `Paused`.
 - Right after a restart, a late stop report of the replaced playback no longer
   hides the stream: status, stop and restart still find it, and it stays
   reserved once.

@@ -1,4 +1,5 @@
 using Jellyfin.Data.Enums;
+using Jellyfin.Plugin.UploadShaper.Api;
 using Jellyfin.Plugin.UploadShaper.Configuration;
 using Jellyfin.Plugin.UploadShaper.Core;
 using Jellyfin.Plugin.UploadShaper.Filters;
@@ -372,6 +373,57 @@ public sealed class PlaybackGapTests
         h.Sessions.Ended!(null, new SessionEventArgs { SessionInfo = client.Session });
 
         Assert.Null(h.Tracker.Of(client.Session));
+    }
+
+    /// <summary>The only stream card, built from the real tracker and session lookup.</summary>
+    private static StreamDto Card(GapHarness h)
+    {
+        var lookup = new StatusLookup(null!, null!, h.Sessions.Manager, h.Tracker, NullLogger<StatusLookup>.Instance);
+        return Assert.Single(UploadShaperController.BuildStatus(
+            h.Reservations, 0, Array.Empty<(Guid, string, int?)>(), _ => null, lookup.GetPlayback(), h.Time.GetUtcNow()).Streams);
+    }
+
+    [Fact]
+    public async Task The_card_position_stays_before_the_end()
+    {
+        await using var h = await GapHarness.StartAsync();
+        var client = h.Client();
+        await client.RequestAsync();
+        client.ReportStart("a");
+        client.ReportProgress("a", position: 700);
+
+        var card = Card(h);
+
+        Assert.Equal((599L, 600L), (card.PositionSeconds, card.RuntimeSeconds));
+    }
+
+    [Fact]
+    public async Task The_card_counts_on_in_the_gap_after_a_restart()
+    {
+        await using var h = await GapHarness.StartAsync();
+        var client = await RestartedAsync(h);
+        client.ReportStop("a");
+        h.Advance(5);
+
+        var card = Card(h);
+
+        Assert.Null(client.Session.NowPlayingItem);
+        Assert.Equal((65L, 600L, false), (card.PositionSeconds, card.RuntimeSeconds, card.Paused));
+    }
+
+    [Fact]
+    public async Task The_card_shows_the_start_position_while_the_app_loads()
+    {
+        await using var h = await GapHarness.StartAsync();
+        var client = h.Client();
+        await client.RequestAsync(start: 300);
+        client.ReportStart("a");
+        client.ReportProgress("a", position: 0);
+        Assert.Equal(300, Card(h).PositionSeconds);
+
+        h.Advance(2);
+
+        Assert.Equal(302, Card(h).PositionSeconds);
     }
 
     private static readonly Guid Admin = new(7, 0, 0, new byte[8]);

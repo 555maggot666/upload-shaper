@@ -48,7 +48,8 @@ npm run check --prefix tools/screenshots
 ```
 
 `check-page.mjs` uses the same setup and server, writes no images and checks the settings page in the harness at 390x844 and
-1440x900: the restart and stop buttons of the cards and of all streams, their dialogs and results, focus, touch target sizes,
-overlapping or overflowing text and console errors.
+1440x900: the restart and stop buttons of the cards and of all streams, their dialogs and results, the playback position on the
+cards (format, counting, corrections, restart, its one timer), focus, touch target sizes, overlapping or overflowing text and
+console errors.
 
 The posters in the screenshots belong to their rights holders, see the [UI harness README](../ui-harness/README.md).

@@ -163,6 +163,9 @@ public sealed record MeasurementDto(string State, double? AverageMbps, double? L
 /// <param name="PausedForSeconds">Only for "Active" and "Inactive": length of the current pause, else null.</param>
 /// <param name="Playing">A remote session with this key is playing the item, so it can be stopped.</param>
 /// <param name="RestartBlocked">Only while <c>Playing</c>: name of <c>RestartBlock</c>, null = can be restarted.</param>
+/// <param name="PositionSeconds">Playback position, estimated for the moment of the answer; null = unknown or another item plays.</param>
+/// <param name="RuntimeSeconds">Runtime of the item; null = unknown or another item plays.</param>
+/// <param name="Paused">Paused in the player; null = no matching session.</param>
 public sealed record StreamDto(
     string Key,
     string ItemId,
@@ -187,7 +190,10 @@ public sealed record StreamDto(
     int? ReleasingInSeconds,
     int? PausedForSeconds,
     bool Playing,
-    string? RestartBlocked);
+    string? RestartBlocked,
+    long? PositionSeconds,
+    long? RuntimeSeconds,
+    bool? Paused);
 
 /// <param name="Method">"DirectPlay", "DirectStream" or "Transcode".</param>
 /// <param name="VideoDirect">Transcode only: the video is not re-encoded; else null.</param>
