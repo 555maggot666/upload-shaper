@@ -273,6 +273,21 @@ const CHECKS = {
     assert.equal((await requests(page, 'StopStream ')).length, 1);
   },
 
+  async 'stop of an app without media control'(open) {
+    const page = await open('stop-unsupported');
+    const anna = card(page, 'anna');
+    assert.doesNotMatch(await anna.li.textContent(), /stopping remotely/, 'not before a stop was tried');
+    await anna.stop.click();
+    await confirm(page);
+    await has(anna.result, 'The app does not support stopping remotely. Check the device.');
+    await idle(page);
+    await fits(page, 'stop not supported');
+    await page.click('#us-stop');
+    await confirm(page);
+    await has(page.locator('#us-action-result'), '2 of 3 streams stopped. Not confirmed: anna (Living Room TV, the app does not support stopping remotely).');
+    await idle(page);
+  },
+
   async 'stopped card disappears and the focus goes to its neighbour'(open) {
     const page = await open('stop-full');
     const [first, second, third] = await users(page);

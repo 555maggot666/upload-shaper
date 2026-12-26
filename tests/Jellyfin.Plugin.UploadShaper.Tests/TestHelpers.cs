@@ -90,46 +90,109 @@ internal sealed class ListLogger<T> : ILogger<T>
 /// <summary>Time that only moves through <see cref="Advance"/>; due timers fire there.</summary>
 internal sealed class ManualTime : TimeProvider
 {
+    // Code on the thread pool arms timers while the test moves the time.
+    private readonly object _lock = new();
     private readonly List<ManualTimer> _timers = new();
+    private readonly List<(TimeSpan DueIn, TaskCompletionSource Source)> _awaited = new();
     private TimeSpan _elapsed;
 
     public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
-    public override long GetTimestamp() => _elapsed.Ticks;
+    public override long GetTimestamp()
+    {
+        lock (_lock)
+        {
+            return _elapsed.Ticks;
+        }
+    }
 
-    public override DateTimeOffset GetUtcNow() => T.T0 + _elapsed;
+    public override DateTimeOffset GetUtcNow() => T.T0 + TimeSpan.FromTicks(GetTimestamp());
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
         var timer = new ManualTimer(this, () => callback(state));
+        lock (_lock)
+        {
+            _timers.Add(timer);
+        }
+
         timer.Change(dueTime, period);
-        _timers.Add(timer);
         return timer;
+    }
+
+    /// <summary>
+    /// Completes once a timer was armed now to fire in <paramref name="dueIn"/>: then code on another thread waits for it
+    /// and <see cref="Advance"/> can be called.
+    /// </summary>
+    public Task Armed(TimeSpan dueIn)
+    {
+        lock (_lock)
+        {
+            if (_timers.Any(t => t.DueIn == dueIn && t.Due == _elapsed + dueIn))
+            {
+                return Task.CompletedTask;
+            }
+
+            var source = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _awaited.Add((dueIn, source));
+            return source.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        }
     }
 
     public void Advance(TimeSpan time)
     {
-        _elapsed += time;
-        foreach (var timer in _timers.Where(t => t.Due <= _elapsed).ToList())
+        List<ManualTimer> due;
+        lock (_lock)
         {
-            timer.Due = null;
+            _elapsed += time;
+            due = _timers.Where(t => t.Due <= _elapsed).ToList();
+        }
+
+        foreach (var timer in due)
+        {
+            lock (_lock)
+            {
+                timer.Due = null;
+            }
+
             timer.Fire();
         }
     }
 
     private sealed class ManualTimer(ManualTime time, Action fire) : ITimer
     {
+        public TimeSpan DueIn { get; private set; }
+
         public TimeSpan? Due { get; set; }
 
         public Action Fire { get; } = fire;
 
         public bool Change(TimeSpan dueTime, TimeSpan period)
         {
-            Due = dueTime == global::System.Threading.Timeout.InfiniteTimeSpan ? null : time._elapsed + dueTime;
+            lock (time._lock)
+            {
+                DueIn = dueTime;
+                Due = dueTime == global::System.Threading.Timeout.InfiniteTimeSpan ? null : time._elapsed + dueTime;
+                if (Due is not null)
+                {
+                    foreach (var awaited in time._awaited.Where(a => a.DueIn == dueTime).ToList())
+                    {
+                        awaited.Source.TrySetResult();
+                        time._awaited.Remove(awaited);
+                    }
+                }
+            }
+
             return true;
         }
 
-        public void Dispose() => Due = null;
+        public void Dispose()
+        {
+            lock (time._lock)
+            {
+                Due = null;
+            }
+        }
 
         public ValueTask DisposeAsync()
         {

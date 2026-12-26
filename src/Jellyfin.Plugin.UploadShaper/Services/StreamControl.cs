@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using Jellyfin.Plugin.UploadShaper.Api;
 using Jellyfin.Plugin.UploadShaper.Core;
 using MediaBrowser.Controller.Session;
@@ -13,12 +12,16 @@ public sealed class StreamControl
 {
     private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(250);
 
-    /// <summary>How long a restart waits for the client.</summary>
+    // In the gap silence confirms a stop, and a report after the command starts the silence anew. Below the page's timeout of 30 s.
+    private static readonly TimeSpan GapStopWait = TimeSpan.FromSeconds(20);
+
+    // How long a restart waits for the client.
     private static readonly TimeSpan RestartWait = TimeSpan.FromSeconds(15);
 
     private readonly ISessionManager _sessions;
     private readonly IJellyfinLookup _lookup;
     private readonly ReservationService _reservations;
+    private readonly PlaybackTracker _tracker;
     private readonly ILogger<StreamControl> _logger;
     private readonly TimeSpan _wait;
     private readonly TimeProvider _time;
@@ -27,11 +30,12 @@ public sealed class StreamControl
     // The restarts whose command is out, so that a stop also reaches an app that is just switching over.
     private readonly ConcurrentDictionary<PendingRestart, Target> _restarting = new();
 
-    public StreamControl(ISessionManager sessions, IJellyfinLookup lookup, ReservationService reservations, ILogger<StreamControl> logger, TimeSpan? wait = null, TimeProvider? time = null)
+    public StreamControl(ISessionManager sessions, IJellyfinLookup lookup, ReservationService reservations, PlaybackTracker tracker, ILogger<StreamControl> logger, TimeSpan? wait = null, TimeProvider? time = null)
     {
         _sessions = sessions;
         _lookup = lookup;
         _reservations = reservations;
+        _tracker = tracker;
         _logger = logger;
         _wait = wait ?? TimeSpan.FromSeconds(5);
         _time = time ?? TimeProvider.System;
@@ -44,7 +48,7 @@ public sealed class StreamControl
     {
         try
         {
-            return Playing().Select(t => t.Stream with { RestartBlocked = Check(t)?.ToString() }).ToList();
+            return Playing().Select(t => t.Stream with { RestartBlocked = Check(t, t.Listed)?.ToString() }).ToList();
         }
         catch (Exception ex)
         {
@@ -59,8 +63,9 @@ public sealed class StreamControl
 
     /// <summary>
     /// Sends a stop to every playing remote session and waits until they stopped. A client may ignore the command, so only
-    /// a session that is gone or no longer playing counts as stopped. A session with a pending restart is never counted once
-    /// it plays nothing: the new playback can still start. One that already plays nothing gets the stop as well.
+    /// a session that is gone or has stopped by <see cref="PlaybackTracker.HasStopped"/> counts. A session with a pending
+    /// restart is never counted once it plays nothing: the new playback can still start. One that already plays nothing gets
+    /// the stop as well.
     /// </summary>
     public async Task<StopStreamsResponse> StopAsync(Guid adminId) => await StopAsync(adminId, Stoppable()).ConfigureAwait(false);
 
@@ -96,7 +101,9 @@ public sealed class StreamControl
 
     private async Task<StopStreamsResponse> StopAsync(Guid adminId, List<Target> targets)
     {
-        foreach (var target in targets)
+        // Looked up before the first command. A player that is controlled through its sibling gets the stop on both.
+        var commands = targets.Select(t => (Target: t, Sibling: Sibling(t.Session))).ToList();
+        foreach (var (target, sibling) in commands)
         {
             // Before the command: the client may start again at once and must not get the old limit.
             if (target.Key is { } key)
@@ -106,25 +113,53 @@ public sealed class StreamControl
 
             // Not awaited: it never throws, and a hanging client must not delay the others.
             _ = SendStopAsync(target.Session.Id, target.Stream, adminId);
+            if (sibling is not null)
+            {
+                _ = SendStopAsync(sibling.Id, target.Stream, adminId);
+            }
         }
 
-        var pending = targets.ToList();
-        var started = Stopwatch.GetTimestamp();
+        // Only a player with a sibling is known not to take the stop: any app lacks media control once its connection dropped.
+        var pending = commands
+            .Select(c => c.Sibling is null ? c.Target : c.Target with { Stream = c.Target.Stream with { Reason = "NoRemoteControl" } })
+            .ToList();
+        var started = _time.GetTimestamp();
         try
         {
             while (true)
             {
-                var playing = _sessions.Sessions.Where(s => s.NowPlayingItem is not null).Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
-                pending.RemoveAll(p => !p.Switching && !p.RestartPending && !playing.Contains(p.Session.Id));
-                // Only a pending restart can be left without playback here.
-                pending = pending.Select(p => playing.Contains(p.Session.Id) ? p : p with { Switching = true }).ToList();
+                var waited = _time.GetElapsedTime(started);
+                var sessions = _sessions.Sessions.ToList();
+                var waiting = false;
+                for (var i = pending.Count - 1; i >= 0; i--)
+                {
+                    var target = pending[i];
+                    var session = sessions.Find(s => s.Id == target.Session.Id);
+                    if (session is null || _tracker.HasStopped(session, waited))
+                    {
+                        if (target.Switching || target.RestartPending)
+                        {
+                            pending[i] = target with { Switching = true };
+                        }
+                        else
+                        {
+                            pending.RemoveAt(i);
+                        }
+                    }
+                    else if (!target.Switching)
+                    {
+                        // Without a named item only silence can confirm the stop, which takes longer.
+                        waiting |= waited < (session.NowPlayingItem is null ? GapStopWait : _wait);
+                    }
+                }
+
                 // For a switching session there is nothing to wait for.
-                if (pending.All(p => p.Switching) || Stopwatch.GetElapsedTime(started) >= _wait)
+                if (!waiting)
                 {
                     break;
                 }
 
-                await Task.Delay(Interval).ConfigureAwait(false);
+                await Task.Delay(Interval, _time).ConfigureAwait(false);
             }
         }
         catch (Exception ex)
@@ -148,9 +183,14 @@ public sealed class StreamControl
             // Every restart is begun before the first command, so that a stop in between cancels them all.
             foreach (var target in targets)
             {
-                var block = Check(target);
-                // Asked after reading the session: one that ended or plays something else now is left out, not judged.
-                if (!StillPlays(target))
+                if (Current(target) is not { } playback)
+                {
+                    continue;
+                }
+
+                var block = Check(target, playback);
+                // Asked again after the check: one that ended or plays something else now is left out, not judged.
+                if (Current(target) is null)
                 {
                     continue;
                 }
@@ -173,35 +213,36 @@ public sealed class StreamControl
                     continue;
                 }
 
-                // Read right before sending. One per session: the server changes the request it is given.
-                var state = target.Session.PlayState;
-                var request = new PlayRequest
+                // Read right before sending.
+                var playback = Current(target);
+                var receiver = playback is null ? null : Receiver(target.Session);
+                if (playback?.PositionTicks is { } position && receiver is not null)
                 {
-                    PlayCommand = PlayCommand.PlayNow,
-                    ItemIds = new[] { target.ItemId },
-                    StartPositionTicks = state?.PositionTicks,
-                    MediaSourceId = state?.MediaSourceId,
-                    AudioStreamIndex = state?.AudioStreamIndex,
-                    SubtitleStreamIndex = state?.SubtitleStreamIndex,
-                    ControllingUserId = adminId,
-                };
-                // Asked after reading: the position must be one of this item, and a restart never begins at zero by accident.
-                var plays = StillPlays(target);
-                if (!plays || request.StartPositionTicks is null)
-                {
-                    _reservations.EndRestart(restart);
-                    told.Remove((target, restart));
-                    if (plays)
+                    // One per session: the server changes the request it is given.
+                    var request = new PlayRequest
                     {
-                        skipped.Add(target.Stream with { Reason = nameof(RestartBlock.PositionUnknown) });
-                    }
-
+                        PlayCommand = PlayCommand.PlayNow,
+                        ItemIds = new[] { target.ItemId },
+                        StartPositionTicks = position,
+                        MediaSourceId = playback.MediaSourceId,
+                        AudioStreamIndex = playback.AudioStreamIndex,
+                        SubtitleStreamIndex = playback.SubtitleStreamIndex,
+                        ControllingUserId = adminId,
+                    };
+                    _tracker.RestartSent(target.Key!.Value, target.ItemId, position);
+                    _restarting[restart] = target;
+                    // Not awaited: it never throws, and a hanging client must not delay the others.
+                    _ = SendRestartAsync(receiver.Id, target.Stream, restart, request);
                     continue;
                 }
 
-                _restarting[restart] = target;
-                // Not awaited: it never throws, and a hanging client must not delay the others.
-                _ = SendRestartAsync(target, restart, request);
+                _reservations.EndRestart(restart);
+                told.Remove((target, restart));
+                if (playback is not null)
+                {
+                    var block = playback.PositionTicks is null ? RestartBlock.PositionUnknown : RestartBlock.NoRemoteControl;
+                    skipped.Add(target.Stream with { Reason = block.ToString() });
+                }
             }
 
             await Task.WhenAll(told.Select(t => t.Restart.Completion)).WaitAsync(RestartWait, _time).ConfigureAwait(false);
@@ -213,14 +254,20 @@ public sealed class StreamControl
         finally
         {
             // Also after a failure: no session may stay busy, and an unused mark must not outlive the answer.
-            foreach (var (_, restart) in told)
+            foreach (var (target, restart) in told)
             {
                 _reservations.EndRestart(restart);
+                // Not if the session is being restarted again meanwhile: that announcement is the newer one.
+                var key = target.Key!.Value;
+                if (!_reservations.IsRestarting(key))
+                {
+                    _tracker.RestartEnded(key);
+                }
+
                 _restarting.TryRemove(restart, out _);
             }
         }
 
-        var playing = PlayingItems();
         var notConfirmed = new List<RemoteStreamDto>();
         foreach (var (target, restart) in told)
         {
@@ -231,7 +278,7 @@ public sealed class StreamControl
                 RestartResult.Stopped => "Stopped",
                 RestartResult.SendFailed => "SendFailed",
                 // Without a new request the stream is untouched; that it still plays is only said if it does.
-                _ => playing.Contains((target.Session.Id, target.ItemId)) ? "KeepsPlaying" : "Unknown",
+                _ => KeepsPlaying(target) ? "KeepsPlaying" : "Unknown",
             };
             if (reason is not null)
             {
@@ -242,17 +289,17 @@ public sealed class StreamControl
         return new RestartStreamsResponse(told.Count, told.Count - notConfirmed.Count, notConfirmed, skipped);
     }
 
-    // Empty if the sessions cannot be read: the commands are out, the restart must still be reported and logged.
-    private HashSet<(string SessionId, Guid ItemId)> PlayingItems()
+    // False also if the sessions cannot be read: the commands are out, the restart must still be reported and logged.
+    private bool KeepsPlaying(Target target)
     {
         try
         {
-            return _sessions.Sessions.Where(s => s.NowPlayingItem is not null).Select(s => (s.Id, s.NowPlayingItem.Id)).ToHashSet();
+            return Current(target) is not null;
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Upload Shaper: Could not check which streams still play.");
-            return new HashSet<(string, Guid)>();
+            return false;
         }
     }
 
@@ -263,51 +310,92 @@ public sealed class StreamControl
             var command = new PlaystateRequest { Command = PlaystateCommand.Stop, ControllingUserId = adminId.ToString("N") };
             // No controlling session: the endpoint is for administrators only, there is nothing to check.
             await _sessions.SendPlaystateCommand(string.Empty, sessionId, command, CancellationToken.None)
-                .WaitAsync(_wait).ConfigureAwait(false);
+                .WaitAsync(_wait, _time).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Upload Shaper: Could not send the stop command to {User} ({Device}).", stream.UserName, stream.DeviceName);
+            _logger.LogWarning(ex, "Upload Shaper: Could not send the stop command to {User} ({Device}), session {SessionId}.", stream.UserName, stream.DeviceName, sessionId);
         }
     }
 
-    private async Task SendRestartAsync(Target target, PendingRestart restart, PlayRequest request)
+    private async Task SendRestartAsync(string sessionId, RemoteStreamDto stream, PendingRestart restart, PlayRequest request)
     {
         // Cancelled when the wait is over: the command must not arrive after "not confirmed" was answered. Never bound to
         // the HTTP request, and without a controlling session like the stop.
         using var timeout = new CancellationTokenSource(RestartWait, _time);
         try
         {
-            await _sessions.SendPlayCommand(string.Empty, target.Session.Id, request, timeout.Token)
+            await _sessions.SendPlayCommand(string.Empty, sessionId, request, timeout.Token)
                 .WaitAsync(timeout.Token).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Upload Shaper: Could not send the restart command to {User} ({Device}).", target.Stream.UserName, target.Stream.DeviceName);
+            _logger.LogWarning(ex, "Upload Shaper: Could not send the restart command to {User} ({Device}), session {SessionId}.", stream.UserName, stream.DeviceName, sessionId);
             // Nothing to wait for. A command that only hung until the wait was over counts as unanswered, not as failed.
             _reservations.EndRestart(restart, sendFailed: !timeout.IsCancellationRequested);
         }
     }
 
-    private RestartBlock? Check(Target target) =>
-        RestartCheck.Of(target.Session, _reservations.Active, target.Key is { } key && _reservations.IsRestarting(key));
+    private RestartBlock? Check(Target target, Playback playback) =>
+        RestartCheck.Of(
+            target.Session,
+            playback,
+            controllable: Receiver(target.Session) is not null,
+            _reservations.Active,
+            target.Key is { } key && _reservations.IsRestarting(key));
+
+    // Where a play command for the player goes; null = nowhere.
+    private SessionInfo? Receiver(SessionInfo player) => player.SupportsMediaControl ? player : Sibling(player);
+
+    // Some apps play in a second session that takes no commands. The one that does has the same user and app, plays
+    // nothing, and its device id followed by the user id is the device id of the player. Null unless exactly one fits.
+    private SessionInfo? Sibling(SessionInfo player)
+    {
+        if (player.SupportsMediaControl || player.UserId == Guid.Empty || player.DeviceId is not { Length: > 0 } device)
+        {
+            return null;
+        }
+
+        string[] userIds = [player.UserId.ToString("N"), player.UserId.ToString("D")];
+        var matches = _sessions.Sessions
+            .Where(s => s.UserId == player.UserId
+                && string.Equals(s.Client, player.Client, StringComparison.Ordinal)
+                && s.DeviceId is { Length: > 0 } start
+                && device.StartsWith(start, StringComparison.Ordinal)
+                && userIds.Contains(device[start.Length..], StringComparer.OrdinalIgnoreCase)
+                && s.SupportsMediaControl
+                && _tracker.Of(s) is null)
+            .ToList();
+        if (matches.Count == 1)
+        {
+            return matches[0];
+        }
+
+        _logger.LogDebug("Upload Shaper: No unique sibling of session {SessionId}: {Count} matches.", player.Id, matches.Count);
+        return null;
+    }
 
     private static List<Target> Matching(List<Target> targets, SessionKey key, Guid itemId) =>
         targets.Where(t => t.Key == key && t.ItemId == itemId).ToList();
 
-    private bool StillPlays(Target target) =>
-        _sessions.Sessions.Any(s => s.Id == target.Session.Id && s.NowPlayingItem?.Id == target.ItemId);
+    // What the target plays now; null if it is gone, plays nothing or something else.
+    private Playback? Current(Target target) =>
+        _sessions.Sessions.FirstOrDefault(s => s.Id == target.Session.Id) is { } session
+        && _tracker.Of(session) is { } playback
+        && playback.Item.Id == target.ItemId
+            ? playback
+            : null;
 
     // The playing remote sessions and those without playback because their app is switching over to a restarted one.
     private List<Target> Stoppable()
     {
         // Read first: a session that reports its new playback meanwhile is then found as playing.
         var restarting = _restarting.Where(r => !r.Key.Completion.IsCompleted).Select(r => r.Value).ToList();
-        var pending = restarting.Select(t => t.Session.Id).ToHashSet(StringComparer.Ordinal);
-        var targets = Playing().Select(t => t with { RestartPending = pending.Contains(t.Session.Id) }).ToList();
+        var restartingIds = restarting.Select(t => t.Session.Id).ToHashSet(StringComparer.Ordinal);
+        var targets = Playing().Select(t => t with { RestartPending = restartingIds.Contains(t.Session.Id) }).ToList();
         var listed = targets.Select(t => t.Session.Id).ToHashSet(StringComparer.Ordinal);
         targets.AddRange(restarting
-            .Where(t => !listed.Contains(t.Session.Id) && _sessions.Sessions.Any(s => s.Id == t.Session.Id && s.NowPlayingItem is null))
+            .Where(t => !listed.Contains(t.Session.Id) && _sessions.Sessions.Any(s => s.Id == t.Session.Id && _tracker.Of(s) is null))
             .Select(t => t with { Switching = true }));
         return targets;
     }
@@ -317,10 +405,11 @@ public sealed class StreamControl
         var result = new List<Target>();
         foreach (var session in _sessions.Sessions)
         {
-            if (session.NowPlayingItem is { } item && _lookup.IsRemoteSession(session))
+            if (_tracker.Of(session) is { } playback && _lookup.IsRemoteSession(session))
             {
+                var item = playback.Item;
                 SessionKey? key = session.DeviceId is { Length: > 0 } device ? new SessionKey(session.UserId, device) : null;
-                result.Add(new Target(session, key, item.Id, new RemoteStreamDto(
+                result.Add(new Target(session, key, item.Id, playback, new RemoteStreamDto(
                     session.UserName ?? string.Empty,
                     session.DeviceName ?? string.Empty,
                     item.SeriesName,
@@ -336,8 +425,10 @@ public sealed class StreamControl
     }
 
     /// <summary>A remote session as it was listed while playing; <c>Key</c> is null without a device id.</summary>
+    /// <param name="Listed">What it played then; only for the list, everything else reads anew.</param>
     /// <param name="Switching">Plays nothing now, because a pending restart is switching it over.</param>
     /// <param name="RestartPending">A restart was pending when the stop began.</param>
     private sealed record Target(
-        SessionInfo Session, SessionKey? Key, Guid ItemId, RemoteStreamDto Stream, bool Switching = false, bool RestartPending = false);
+        SessionInfo Session, SessionKey? Key, Guid ItemId, Playback Listed, RemoteStreamDto Stream, bool Switching = false,
+        bool RestartPending = false);
 }

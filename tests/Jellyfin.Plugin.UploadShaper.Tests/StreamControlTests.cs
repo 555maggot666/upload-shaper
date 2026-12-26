@@ -132,7 +132,7 @@ public class StreamControlTests
     private readonly ListLogger<StreamControl> _log = new();
     private readonly ReservationService _reservations = new(NullLogger<ReservationService>.Instance, new UploadMeter(), new DownloadMeter());
 
-    private StreamControl Control(TimeSpan? wait = null) => new(_sessions.Manager, new Lookup(), _reservations, _log, wait ?? Wait);
+    private StreamControl Control(TimeSpan? wait = null) => new(_sessions.Manager, new Lookup(), _reservations, new PlaybackTracker(), _log, wait ?? Wait);
 
     [Fact]
     public async Task Only_playing_remote_sessions_are_listed_and_stopped()
@@ -202,7 +202,22 @@ public class StreamControlTests
         Assert.Equal((4, 2), (result.Total, result.Stopped));
         Assert.Equal(new[] { "user2", "user3" }, result.NotConfirmed.Select(s => s.UserName));
         Assert.Equal(4, _sessions.Sent.Count);
-        Assert.Contains("user3", Assert.Single(_log.Entries, e => e.Level == LogLevel.Warning).Message);
+        var warning = Assert.Single(_log.Entries, e => e.Level == LogLevel.Warning).Message;
+        Assert.Contains("user3", warning);
+        Assert.Contains("session session3", warning);
+    }
+
+    [Fact]
+    public async Task An_unconfirmed_stop_of_a_player_without_media_control_and_sibling_has_no_reason()
+    {
+        // As after a dropped connection.
+        _sessions.Add(1).Capabilities = new ClientCapabilities();
+        _sessions.OnStop = _ => Task.CompletedTask;
+
+        var result = await Control().StopAsync(Admin);
+
+        Assert.Equal((1, 0), (result.Total, result.Stopped));
+        Assert.Null(Assert.Single(result.NotConfirmed).Reason);
     }
 
     [Fact]
@@ -309,7 +324,7 @@ public class StreamControlTests
     private StreamControl Restarter()
     {
         _reservations.ApplyConfiguration(new PluginConfiguration());
-        return new(_sessions.Manager, new Lookup(), _reservations, _log, Wait, _time);
+        return new(_sessions.Manager, new Lookup(), _reservations, new PlaybackTracker(_time), _log, Wait, _time);
     }
 
     private long Grant(int n) => _reservations.Acquire(T.Req(n, item: n, sourceMbps: 12))!.LimitBps!.Value;
@@ -456,7 +471,9 @@ public class StreamControlTests
         }
         else
         {
-            Assert.Contains("user2", Assert.Single(_log.Entries, e => e.Level == LogLevel.Warning).Message);
+            var warning = Assert.Single(_log.Entries, e => e.Level == LogLevel.Warning).Message;
+            Assert.Contains("user2", warning);
+            Assert.Contains("session session2", warning);
         }
     }
 

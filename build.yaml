@@ -18,4 +18,8 @@ artifacts:
   - "Jellyfin.Plugin.UploadShaper.dll"
 changelog: >
   The maximum an app asks for now decides the stream limit and the reserved bandwidth; direct play still reserves the source.
-  Restart and stopping a single stream are now verified in Jellyfin 12.2 with Jellyfin Web, not with other apps.
+  Restart, stop and status no longer lose a stream right after a restart, the position is kept, and an app without remote
+  control is restarted through its second session. A stop can take up to about 20 seconds to be confirmed.
+  Restart and stop work with Jellyfin Web (Chrome, Firefox), Android TV 0.20.3 and Jellyfin Media Player 1.12.0.
+  Wholphin 1.1.2: stop works, restart is ignored and reported. Jellyfin for Android, native player: restart through its
+  second session, stop not supported by the app. Apple devices and Safari are not tested.

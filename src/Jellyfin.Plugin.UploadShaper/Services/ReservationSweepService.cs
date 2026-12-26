@@ -22,14 +22,16 @@ public sealed class ReservationSweepService : BackgroundService
     private readonly ReservationService _reservations;
     private readonly ISessionManager _sessions;
     private readonly IJellyfinLookup _lookup;
+    private readonly PlaybackTracker _tracker;
     private readonly ILogger<ReservationSweepService> _logger;
     private readonly LogThrottle _throttle = new();
 
-    public ReservationSweepService(ReservationService reservations, ISessionManager sessions, IJellyfinLookup lookup, ILogger<ReservationSweepService> logger)
+    public ReservationSweepService(ReservationService reservations, ISessionManager sessions, IJellyfinLookup lookup, PlaybackTracker tracker, ILogger<ReservationSweepService> logger)
     {
         _reservations = reservations;
         _sessions = sessions;
         _lookup = lookup;
+        _tracker = tracker;
         _logger = logger;
     }
 
@@ -109,6 +111,9 @@ public sealed class ReservationSweepService : BackgroundService
         {
             if (KeyOf(e, "Playback") is { } key)
             {
+                // First, so that the session is read with this report.
+                _tracker.Report(key, e, started);
+
                 // The session is current; the start event never says "paused" and arrives late.
                 var paused = e.Session?.PlayState?.IsPaused ?? e.IsPaused;
                 var playSessionId = PlaySessionId(e);
@@ -127,9 +132,21 @@ public sealed class ReservationSweepService : BackgroundService
     private void OnPlaybackStopped(object? sender, PlaybackStopEventArgs e) =>
         Run("Playback stop", () =>
         {
-            if (KeyOf(e, "Playback stop") is { } key)
+            if (KeyOf(e, "Playback stop") is not { } key)
             {
-                _reservations.BeginRelease(key, e.Item?.Id, playSessionId: PlaySessionId(e));
+                return;
+            }
+
+            // A late stop of a replaced play must not reach the reservation.
+            var itemId = e.Item?.Id ?? e.MediaInfo?.Id;
+            var playSessionId = PlaySessionId(e);
+            if (_tracker.Stopped(key, itemId, playSessionId))
+            {
+                _reservations.BeginRelease(key, e.Item?.Id, playSessionId: playSessionId);
+            }
+            else
+            {
+                _logger.LogDebug("Upload Shaper: Ignored a late stop of item {ItemId}, play session {PlaySessionId}.", itemId, playSessionId);
             }
         });
 
@@ -138,6 +155,7 @@ public sealed class ReservationSweepService : BackgroundService
         {
             if (e.SessionInfo is { DeviceId: not null } session)
             {
+                _tracker.Ended(session);
                 // A dropped connection is not a stop.
                 _reservations.BeginRelease(new SessionKey(session.UserId, session.DeviceId), null, lost: true);
             }
@@ -167,25 +185,25 @@ public sealed class ReservationSweepService : BackgroundService
     /// <summary>What the session plays; null without an item or a device ID.</summary>
     private PlayingStream? Read(SessionInfo session)
     {
-        if (session.NowPlayingItem is not { } item || session.DeviceId is not { } deviceId)
+        if (session.DeviceId is not { } deviceId || _tracker.Of(session) is not { } playback)
         {
             return null;
         }
 
-        var state = session.PlayState;
+        var item = playback.Item;
         return new PlayingStream(
             new SessionKey(session.UserId, deviceId),
             item.Id,
             IsRemote(session),
-            PausedSince(state?.IsPaused ?? false, session),
+            PausedSince(playback.Paused, session),
             Utc(session.LastPlaybackCheckIn),
-            state?.PlayMethod == PlayMethod.Transcode && session.TranscodingInfo?.Bitrate is > 0 and var bitrate ? bitrate : null,
-            () => _lookup.GetItem(item.Id, state?.MediaSourceId)?.SourceBps,
+            playback.Method == PlayMethod.Transcode && session.TranscodingInfo?.Bitrate is > 0 and var bitrate ? bitrate : null,
+            () => _lookup.GetItem(item.Id, playback.MediaSourceId)?.SourceBps,
             session.UserName ?? string.Empty,
             session.DeviceName ?? string.Empty,
             session.Client ?? string.Empty,
             item.Name ?? string.Empty,
-            Direct: state?.PlayMethod is { } method ? method != PlayMethod.Transcode : null);
+            Direct: playback.Method is { } method ? method != PlayMethod.Transcode : null);
     }
 
     // An address that cannot be judged counts as local, so the stream is not taken over; the reconciliation still sees it.
@@ -226,7 +244,7 @@ public sealed class ReservationSweepService : BackgroundService
         {
             if (Read(session) is not { } stream)
             {
-                if (session.NowPlayingItem is not null)
+                if (session.DeviceId is null && _tracker.Of(session) is not null)
                 {
                     _logger.LogDebug("Upload Shaper: Ignored a playing session without a device ID during reconciliation.");
                 }

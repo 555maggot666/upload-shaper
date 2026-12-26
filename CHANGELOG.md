@@ -12,9 +12,28 @@
   to Jellyfin instead.
 - The stream card says when the app asked for less than the source. API:
   `ClientMaxMbps` and the reason `FitsClientLimit`. See [API](docs/api.md).
-- Verified in Jellyfin 12.2 with Jellyfin Web: restart, the position after it, a
-  hand-picked audio track, the bandwidth saver and stopping a single stream. For
-  other apps this is not verified.
+- Right after a restart, a late stop report of the replaced playback no longer
+  hides the stream: status, stop and restart still find it, and it stays
+  reserved once.
+- A stop is confirmed by the app's stop report, or by 12 seconds without
+  playback and without a report. It then takes about 12 to 20 instead of 5
+  seconds.
+- A restart shortly after a start or another restart keeps the position, also if
+  the app reports zero while it loads.
+- An app without remote control is restarted through its second session, if it
+  has exactly one that matches. A stop goes to both.
+- If a stop is not confirmed for an app without remote control that has such a
+  second session, the page says that the app does not support stopping
+  remotely. API: the reason `NoRemoteControl`.
+- Compatibility as tested:
+  - Jellyfin Web (Chrome, Firefox), Android TV 0.20.3 and Jellyfin Media Player
+    1.12.0: restart and stop work.
+  - Wholphin 1.1.2: stop works; restart is ignored and reported.
+  - Jellyfin for Android, native player: restart through its second session;
+    the app does not support stop.
+  - Apple devices and Safari: not tested.
+- Verified in Jellyfin 12.2 with Jellyfin Web: the position after a restart, a
+  hand-picked audio track and the bandwidth saver.
 
 ## 1.1.0
 

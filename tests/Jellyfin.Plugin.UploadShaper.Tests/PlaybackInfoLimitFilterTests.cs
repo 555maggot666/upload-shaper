@@ -1,7 +1,11 @@
 using Xunit;
 using Jellyfin.Plugin.UploadShaper.Core;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Session;
+using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Dlna;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Net;
 
 namespace Jellyfin.Plugin.UploadShaper.Tests;
@@ -305,6 +309,21 @@ public class PlaybackInfoLimitFilterTests
         var second = new FilterHarness();
         await second.RunAsync(FilterHarness.Context(body: new BodyWithoutKnownProperties()));
         Assert.Equal(0, second.Log.Count(LogLevel.Warning));
+    }
+
+    [Theory]
+    [InlineData(1_000_000_000L, 2_000_000_000L, 1_000_000_000L)]
+    [InlineData(null, 2_000_000_000L, 2_000_000_000L)]
+    public async Task The_start_position_is_read_from_the_query_then_the_body(long? query, long body, long expected)
+    {
+        var h = new FilterHarness();
+        await h.RunAsync(FilterHarness.Context(startTicks: query, body: new FakeBody { StartTimeTicks = body }));
+
+        // A start report without a position shows what was asked for.
+        var session = new SessionInfo(null!, NullLogger.Instance) { Id = "session1", UserId = T.Sess(1).UserId, DeviceId = "dev1" };
+        h.Tracker.Report(T.Sess(1), new PlaybackProgressEventArgs { Session = session, MediaInfo = new BaseItemDto { Id = T.Item(1) } }, started: true);
+
+        Assert.Equal(expected, h.Tracker.Of(session)!.PositionTicks);
     }
 
     [Fact]

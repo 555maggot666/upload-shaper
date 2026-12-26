@@ -10,7 +10,7 @@ namespace Jellyfin.Plugin.UploadShaper.Filters;
 
 /// <summary>
 /// Hooks into <c>POST Items/{itemId}/PlaybackInfo</c> and caps <c>maxStreamingBitrate</c> at the stream limit; a request is never rejected.
-/// On any failure the request passes unchanged.
+/// On any failure the request passes unchanged. The <see cref="PlaybackTracker"/> learns what is asked for and from which position.
 /// Client wish as in Jellyfin: query argument, else body, else <c>DeviceProfile.MaxStreamingBitrate</c> of the body (a lower value is kept).
 /// Not considered: the device profile stored on the server (IDeviceManager) if the client sends neither a value nor a profile.
 /// </summary>
@@ -25,12 +25,14 @@ public sealed class PlaybackInfoLimitFilter : IAsyncActionFilter
 
     private readonly ReservationService _reservations;
     private readonly IJellyfinLookup _lookup;
+    private readonly PlaybackTracker _tracker;
     private readonly ILogger<PlaybackInfoLimitFilter> _logger;
 
-    public PlaybackInfoLimitFilter(ReservationService reservations, IJellyfinLookup lookup, ILogger<PlaybackInfoLimitFilter> logger)
+    public PlaybackInfoLimitFilter(ReservationService reservations, IJellyfinLookup lookup, PlaybackTracker tracker, ILogger<PlaybackInfoLimitFilter> logger)
     {
         _reservations = reservations;
         _lookup = lookup;
+        _tracker = tracker;
         _logger = logger;
     }
 
@@ -80,8 +82,11 @@ public sealed class PlaybackInfoLimitFilter : IAsyncActionFilter
             ?? ReadBodyProperty(body, "MaxStreamingBitrate") as int?
             ?? (ReadBodyProperty(body, "DeviceProfile") as DeviceProfile)?.MaxStreamingBitrate;
         wish = wish > 0 ? wish : null;
+        var startTicks = Argument(context, "startTimeTicks") as long?
+            ?? ReadBodyProperty(body, "StartTimeTicks") as long?;
+        var session = new SessionKey(userId, deviceId);
         var request = new ReservationRequest(
-            new SessionKey(userId, deviceId),
+            session,
             itemId,
             true,
             item.SourceBps,
@@ -91,6 +96,8 @@ public sealed class PlaybackInfoLimitFilter : IAsyncActionFilter
             item.Name,
             wish);
 
+        // Before the allocation, which lets a pending restart count as requested: the tracker has to agree.
+        _tracker.Requested(session, itemId, startTicks);
         if (_reservations.Acquire(request) is { LimitBps: { } limitBps })
         {
             context.ActionArguments[MaxBitrateArgument] = (int)Math.Min(wish ?? int.MaxValue, limitBps);

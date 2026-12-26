@@ -15,6 +15,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
     {
         serviceCollection.AddSingleton<ReservationService>();
+        serviceCollection.AddSingleton<PlaybackTracker>();
         serviceCollection.AddSingleton<IJellyfinLookup, JellyfinLookup>();
         serviceCollection.AddSingleton<IStatusLookup, StatusLookup>();
         serviceCollection.AddSingleton<StreamControl>();

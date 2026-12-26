@@ -406,7 +406,7 @@ public class DownloadIntegrationTests(TestFiles files, ITestOutputHelper output)
     {
         await using var server = await Start();
         var log = new ListLogger<StatusLookup>();
-        var lookup = new StatusLookup(DispatchProxy.Create<ILibraryManager, ThrowingProxy>(), null!, null!, log);
+        var lookup = new StatusLookup(DispatchProxy.Create<ILibraryManager, ThrowingProxy>(), null!, null!, null!, log);
         using var download = await Download(server, files.Medium);
         await WaitForActive(server, 1);
 

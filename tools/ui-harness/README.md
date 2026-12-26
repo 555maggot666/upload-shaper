@@ -47,7 +47,8 @@ Scenarios via `?scenario=` (default `several`):
   without effect; "Save" opens the closed settings section at the field), `saver-lost` (switched, but the answer is lost; the
   message disappears with the next status).
 - Stop active streams: `stop-full` (all stop; also for the dialog), `stop-partial` (one is not confirmed), `stop-none` (none is
-  confirmed), `stop-unreadable` (sessions unreadable: buttons disabled with explanation). The answer takes 1.5 s. `idle` has no
+  confirmed), `stop-unsupported` (anna's app has no media control but a second session: its stop is not confirmed and says that
+  stopping remotely is not supported), `stop-unreadable` (sessions unreadable: buttons disabled with explanation). The answer takes 1.5 s. `idle` has no
   remote stream (buttons disabled); for an empty dialog set `__model.Streams = []` while it is open.
 - Restart streams and the buttons on the cards: `cards-actions` (long texts and every state of the buttons: each reason why a
   restart is not possible, waiting for playback, grace period, inactive, bandwidth saver), `restart-full` (all restart; a

@@ -24,23 +24,26 @@ public static class RestartCheck
     private static readonly string[] AndroidTvClients = { "Jellyfin for Android TV", "Jellyfin Android TV", "Android TV" };
 
     /// <summary>The first reason that applies; null = the stream can be restarted.</summary>
+    /// <param name="playback">What the session plays.</param>
+    /// <param name="controllable">The session, or its sibling, takes a play command.</param>
     /// <param name="active">The plugin is active.</param>
     /// <param name="restarting">A restart of the session is pending.</param>
-    public static RestartBlock? Of(SessionInfo session, bool active, bool restarting)
+    public static RestartBlock? Of(SessionInfo session, Playback playback, bool controllable, bool active, bool restarting)
     {
         ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(playback);
         if (!active)
         {
             return RestartBlock.PluginInactive;
         }
 
         // Without a device id the session cannot be matched to a reservation.
-        if (!session.SupportsMediaControl || string.IsNullOrEmpty(session.DeviceId))
+        if (!controllable || string.IsNullOrEmpty(session.DeviceId))
         {
             return RestartBlock.NoRemoteControl;
         }
 
-        if (session.NowPlayingItem is not { MediaType: MediaType.Video } item
+        if (playback.Item is not { MediaType: MediaType.Video } item
             || item.Type is BaseItemKind.TvChannel or BaseItemKind.LiveTvChannel or BaseItemKind.TvProgram
                 or BaseItemKind.LiveTvProgram or BaseItemKind.Program)
         {
@@ -48,7 +51,7 @@ public static class RestartCheck
         }
 
         // Playing again would start the playback on a device nobody is watching.
-        if (session.PlayState?.IsPaused == true)
+        if (playback.Paused)
         {
             return RestartBlock.Paused;
         }
@@ -58,7 +61,7 @@ public static class RestartCheck
             return RestartBlock.ClientTooOld;
         }
 
-        if (session.PlayState?.PositionTicks is null)
+        if (playback.PositionTicks is null)
         {
             return RestartBlock.PositionUnknown;
         }

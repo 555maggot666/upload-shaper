@@ -130,9 +130,20 @@ it again on resume. Not yet observed on a real server, only covered by automated
 tests: taking over streams that were already running; users with unlimited
 downloads; the effect of the app's maximum on limit and reservation.
 
-Verified in Jellyfin 12.2 with Jellyfin Web: restart, the position after it, a
-hand-picked audio track, the bandwidth saver and stopping a single stream. **For
-other apps this is not verified.**
+Restart and stop as tested with Jellyfin 12.2:
+
+| App | Restart | Stop |
+|---|---|---|
+| Jellyfin Web (Chrome, Firefox) | works | works |
+| Android TV 0.20.3 | works | works |
+| Jellyfin Media Player 1.12.0 | works | works |
+| Wholphin 1.1.2 | ignored by the app, reported | works |
+| Jellyfin for Android, native player | through its second session | not supported by the app |
+| Apple devices, Safari | not tested | not tested |
+
+With Jellyfin Web, the position after a restart, a hand-picked audio track and
+the bandwidth saver are verified too. **Other apps and versions are not
+verified.**
 
 ## FAQ
 

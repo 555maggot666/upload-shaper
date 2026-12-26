@@ -13,9 +13,16 @@ stream releases its bandwidth after the timeout and reserves it again on resume.
 covered by automated tests: taking over streams that were already running; users with unlimited downloads; the effect of the
 [client maximum](#how-a-stream-limit-is-chosen) on the limit and the reservation.
 
-Verified in Jellyfin 12.2 with Jellyfin Web: [restart](#restart-streams), the position after it, a hand-picked audio track, the
-bandwidth saver and stopping a single stream from its card. For other apps this is **not verified**; what is said about their
-behaviour comes from reading their source code.
+[Restart](#restart-streams) and [stop](#stop-active-streams) as tested with Jellyfin 12.2:
+
+- Jellyfin Web (Chrome, Firefox), Android TV 0.20.3, Jellyfin Media Player 1.12.0: restart and stop work.
+- Wholphin 1.1.2: stop works, restart is ignored and reported.
+- Jellyfin for Android, native player: restart through its [second session](#apps-with-a-second-session), stop not supported by
+  the app.
+- Apple devices and Safari: not tested.
+
+With Jellyfin Web, the position after a restart, a hand-picked audio track and the bandwidth saver are verified too. Other apps
+and versions are **not verified**; what is said about the behaviour of apps beyond this list comes from reading their source code.
 
 ## How a stream limit is chosen
 
@@ -188,6 +195,12 @@ Download budget with no other upload and the defaults (minimum 4, maximum 20):
   disappears (the session ends, or plays nothing or another item without a stop report), it stays for at least 30 s, even with
   a shorter grace period. A real stop report during that wait replaces it: the grace period then counts from the stop. A stop
   report for another item, or for an earlier playback of the same item, is ignored.
+- **Gap after a restart.** Jellyfin clears a session on every stop report, also on a late one of a playback that was already
+  replaced, and shows nothing until the app reports again. The plugin remembers from the playback events what each session plays:
+  such a late stop neither releases the reservation nor hides the stream from the status, stop and restart. Without a new
+  report this lasts until 30 s after the start of the playback; then the session counts as playing nothing until it reports
+  again. A late stop is recognized by its play session ID; if an ID is missing, a stop within 5 s after a confirmed restart of
+  the same item counts as late. Any other stop of the current playback ends it at once.
 - **Reconciliation every 15 s.** A background service compares the reservations with what each session is playing. Playing or
   paused reservations whose session plays nothing or another item start the grace period. A playback event during the grace
   period makes the reservation active again (an inactive one only if it plays). After a stop report, the reconciliation only
@@ -332,7 +345,7 @@ A stream is left out, and gets no command, if the first of these applies:
 | Reason (API) | Meaning |
 |---|---|
 | `PluginInactive` | The plugin is disabled or its configuration is invalid. |
-| `NoRemoteControl` | The app cannot be controlled remotely (or reports no device ID). |
+| `NoRemoteControl` | The app cannot be controlled remotely and has no matching [second session](#apps-with-a-second-session) (or reports no device ID). |
 | `NotSupportedMedia` | Not a video, or Live TV. |
 | `Paused` | Paused: playing again would start playback on a device that may be unattended. |
 | `ClientTooOld` | The Jellyfin app for Android TV before 0.20.2, which can close the player or crash. A version that cannot be read is allowed. |
@@ -340,6 +353,20 @@ A stream is left out, and gets no command, if the first of these applies:
 | `Busy` | A restart of this session is still waiting for the app. |
 
 A card without a playing session (waiting for playback, grace period) has both buttons unavailable.
+
+The position sent is the one the app reported, plus the time since then while it plays, and at most one second before the end.
+An app that is still loading may report no position or one near zero. If the playback was asked to start 5 s or further in, such
+reports are ignored until the app has reported a position of at least 5 s, for at most 15 s after the start; until then the
+position is the start position plus the time since the app's first progress report that was not paused. Later, a position near
+zero counts as a seek.
+
+### Apps with a second session
+
+Some apps play in a session that cannot be controlled remotely and have a second one that can. Such a player is restarted
+through the second session if exactly one other session matches: same user, same app name, a device ID that is the beginning of
+the player's device ID with the user ID as the rest, remote control, and nothing playing. The restart is confirmed by the
+player's reports. A stop is sent to both sessions, and the player decides whether it worked. A player with remote control never
+uses a second session.
 
 A restart counts as **confirmed** only if, after the command, the session requested `PlaybackInfo` for the item again and then
 reported its playback. That a stream is still playing proves nothing, because an app that ignores the command looks exactly like
@@ -360,16 +387,21 @@ that. The plugin waits at most 15 s and answers earlier once everything is confi
 ## Stop active streams
 
 The button at the top of the configuration page asks for confirmation, lists the remote sessions that play something and sends
-each of them Jellyfin's stop command. The page then reports how many really stopped, and names those that did not confirm
-within 5 seconds. A stopped stream that is started again gets a new limit (2.5 Mbps with the bandwidth saver on by default).
+each of them Jellyfin's stop command. The page then reports how many really stopped, and names those that did not confirm.
+A stop is confirmed by the app's stop report, by the session being gone, or by 12 s without playback and without a report of the
+app. The answer comes as soon as every stream is confirmed, at the latest after about 5 seconds, or about 20 in the
+[gap after a restart](#stream-lifecycle), where a report that arrives after the command starts the 12 s anew. A stopped stream that
+is started again gets a new limit (2.5 Mbps with the bandwidth saver on by default).
 Paused sessions are included, also those of inactive [paused streams](#paused-streams). The button is disabled while there is
 no remote stream, or while the sessions cannot be read (the page says so).
 
 Every stream card also has a **Stop** button for that stream alone, with the same confirmation and check.
 
-- A client without remote control, or one that ignores the command, keeps playing and is reported as not confirmed. The plugin
+- A client without remote control (a player with a [second session](#apps-with-a-second-session) gets the command there too), or
+  one that ignores the command, keeps playing and is reported as not confirmed. The plugin
   does not retry and does not cut the connection. The stream stays reserved, or is [taken over](#already-running-streams) again
-  after about 30 s.
+  after about 30 s. For a player with a second session the page says that the app does not support stopping remotely, but
+  only after a stop was not confirmed.
 - A crashed or disconnected client can still count as playing in Jellyfin for several minutes. It is reported as not confirmed.
 - Only remote sessions are stopped, local playback never. Behind a reverse proxy without **Known proxies** every client counts
   as local: nothing is limited or stopped.
@@ -394,7 +426,12 @@ limit, or the server-wide limit while at least one user has no limit of their ow
   makes other upload look smaller while it runs and for up to one averaging window after it ends.
 - The limit of a running stream cannot be changed in place. It can only be [restarted](#restart-streams), which interrupts the
   playback, or [stopped](#stop-active-streams).
-- Restart and stopping a single stream are verified in Jellyfin 12.2 with Jellyfin Web, not with other apps.
+- Restart and stop work only with some apps, see [verified behavior](#verified-behavior).
+- An app that sends no start position with its `PlaybackInfo` request and reports zero while it loads is taken at its word: a
+  restart right after a normal start further in can then begin at the start.
+- A seek to the beginning within the first 15 s, before the app has reported a position of at least 5 s, is ignored by a restart.
+- A paused app that sends no reports in the [gap after a restart](#stream-lifecycle) looks silent and is reported as stopped
+  after 12 s.
 - A stop sent while a restart is switching over may reach the app before the new player exists, so the new playback can still
   start.
 - After a restart the Jellyfin app for Android TV may fall back to the default audio and subtitle track: it only takes over the

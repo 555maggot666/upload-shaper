@@ -14,7 +14,7 @@ public class RestartCheckTests
     {
         var session = _sessions.Add(1);
         change(session);
-        return RestartCheck.Of(session, active, restarting);
+        return RestartCheck.Of(session, new PlaybackTracker().Of(session)!, session.SupportsMediaControl, active, restarting);
     }
 
     [Fact]

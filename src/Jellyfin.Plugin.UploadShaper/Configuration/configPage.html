@@ -913,7 +913,7 @@
 
                 var POLL_MS = 10000;
                 var STATUS_TIMEOUT_MS = 15000;
-                var RESTART_TIMEOUT_MS = 30000;   // the server waits up to 15 s for the apps
+                var ACTION_TIMEOUT_MS = 30000;    // the server waits up to about 20 s for the apps
                 var pollTimer = null;
                 var inFlight = false;   // is a status request running?
                 var queued = false;     // an immediate reload was requested meanwhile
@@ -1781,7 +1781,8 @@
                 function stopText(r) {
                     if (!r.Total) { return 'No active remote streams.'; }
                     var text = countText(r.Stopped, r.Total, 'stopped');
-                    var open = r.NotConfirmed.map(function (t) { return streamOwner(t, t.Reason === 'Restarting' ? 'switching over' : ''); });
+                    var notes = { Restarting: 'switching over', NoRemoteControl: 'the app does not support stopping remotely' };
+                    var open = r.NotConfirmed.map(function (t) { return streamOwner(t, notes[t.Reason]); });
                     return open.length ? text + ' Not confirmed: ' + open.join(', ') + '.' : text;
                 }
 
@@ -1835,7 +1836,7 @@
                         request.contentType = 'application/json';
                     }
                     var restart = name.indexOf('Restart') === 0;
-                    return withTimeout(ApiClient.ajax(request), restart ? RESTART_TIMEOUT_MS : 0).then(function (r) {
+                    return withTimeout(ApiClient.ajax(request), ACTION_TIMEOUT_MS).then(function (r) {
                         if (!r || !Array.isArray(r.NotConfirmed) || (restart && !Array.isArray(r.Skipped))) { throw { render: true }; }
                         return r;
                     });
@@ -1859,9 +1860,9 @@
                         if (r.NotConfirmed.length && r.NotConfirmed[0].Reason === 'Restarting') {
                             return { text: 'The stream was switching over. Check the device.', cls: 'us-is-warn' };
                         }
-                        return r.NotConfirmed.length
-                            ? { text: 'The app did not confirm the stop. Check the device.', cls: 'us-is-warn', ended: 'Playback has ended.' }
-                            : { text: 'Playback stopped.' };
+                        if (!r.NotConfirmed.length) { return { text: 'Playback stopped.' }; }
+                        var why = r.NotConfirmed[0].Reason === 'NoRemoteControl' ? 'The app does not support stopping remotely.' : 'The app did not confirm the stop.';
+                        return { text: why + ' Check the device.', cls: 'us-is-warn', ended: 'Playback has ended.' };
                     }
                     if (r.NotConfirmed.length) { return notRestarted(r.NotConfirmed[0].Reason); }
                     if (!r.Restarted && r.Skipped.length) { return { text: blockText(r.Skipped[0].Reason)[1], cls: 'us-is-warn' }; }

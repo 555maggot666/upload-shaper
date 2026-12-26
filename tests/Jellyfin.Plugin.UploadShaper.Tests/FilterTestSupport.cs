@@ -62,6 +62,8 @@ internal sealed class FakeBody
     public string? MediaSourceId { get; set; }
 
     public DeviceProfile? DeviceProfile { get; set; }
+
+    public long? StartTimeTicks { get; set; }
 }
 
 internal sealed class FilterHarness
@@ -72,12 +74,14 @@ internal sealed class FilterHarness
         configure?.Invoke(config);
         Reservations = new ReservationService(NullLogger<ReservationService>.Instance, new UploadMeter(), new DownloadMeter());
         Reservations.ApplyConfiguration(config);
-        Filter = new PlaybackInfoLimitFilter(Reservations, Lookup, Log);
+        Filter = new PlaybackInfoLimitFilter(Reservations, Lookup, Tracker, Log);
     }
 
     public ReservationService Reservations { get; }
 
     public FakeLookup Lookup { get; } = new();
+
+    public PlaybackTracker Tracker { get; } = new();
 
     public ListLogger<PlaybackInfoLimitFilter> Log { get; } = new();
 
@@ -94,7 +98,8 @@ internal sealed class FilterHarness
         string controller = "MediaInfo",
         bool claims = true,
         string? mediaSourceId = null,
-        string? ip = "203.0.113.5")
+        string? ip = "203.0.113.5",
+        long? startTicks = null)
     {
         var http = new DefaultHttpContext();
         http.Connection.RemoteIpAddress = ip is null ? null : IPAddress.Parse(ip);
@@ -115,6 +120,7 @@ internal sealed class FilterHarness
             ["userId"] = null,
             ["maxStreamingBitrate"] = query,
             ["mediaSourceId"] = mediaSourceId,
+            ["startTimeTicks"] = startTicks,
             ["playbackInfoDto"] = body,
         };
         var descriptor = new ControllerActionDescriptor { ControllerName = controller, ActionName = action };

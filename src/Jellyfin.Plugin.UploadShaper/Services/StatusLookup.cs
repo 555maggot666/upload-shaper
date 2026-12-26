@@ -35,14 +35,16 @@ public sealed class StatusLookup : IStatusLookup
     private readonly ILibraryManager _library;
     private readonly IImageProcessor _images;
     private readonly ISessionManager _sessions;
+    private readonly PlaybackTracker _tracker;
     private readonly ILogger<StatusLookup> _logger;
     private readonly LogThrottle _throttle = new();
 
-    public StatusLookup(ILibraryManager library, IImageProcessor images, ISessionManager sessions, ILogger<StatusLookup> logger)
+    public StatusLookup(ILibraryManager library, IImageProcessor images, ISessionManager sessions, PlaybackTracker tracker, ILogger<StatusLookup> logger)
     {
         _library = library;
         _images = images;
         _sessions = sessions;
+        _tracker = tracker;
         _logger = logger;
     }
 
@@ -85,7 +87,7 @@ public sealed class StatusLookup : IStatusLookup
             {
                 try
                 {
-                    if (session.NowPlayingItem is not { } item || session.DeviceId is null || session.PlayState?.PlayMethod is not { } method)
+                    if (session.DeviceId is null || _tracker.Of(session) is not { Method: { } method } playback)
                     {
                         continue;
                     }
@@ -94,7 +96,7 @@ public sealed class StatusLookup : IStatusLookup
                     result.Add(new PlaybackSession(
                         session.UserId,
                         session.DeviceId,
-                        item.Id,
+                        playback.Item.Id,
                         method switch
                         {
                             JellyfinPlayMethod.Transcode => PlaybackMethod.Transcode,

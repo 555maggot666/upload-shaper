@@ -6,6 +6,7 @@ using Jellyfin.Plugin.UploadShaper.Api;
 using Jellyfin.Plugin.UploadShaper.Configuration;
 using Jellyfin.Plugin.UploadShaper.Core;
 using Jellyfin.Plugin.UploadShaper.Services;
+using MediaBrowser.Model.Session;
 using MediaBrowser.Common.Api;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Library;
@@ -49,6 +50,7 @@ public sealed class ApiAccessTests : IAsyncLifetime
                     services.AddSingleton<IJellyfinLookup>(new DownloadServer.LoopbackLookup());
                     services.AddSingleton<DownloadThrottle>();
                     services.AddSingleton(_sessions.Manager);
+                    services.AddSingleton<PlaybackTracker>();
                     services.AddSingleton<StreamControl>();
                     services.AddSingleton<ILogger<UploadShaperController>>(_log);
                     services.AddSingleton(PluginConfigurationTests.Fake.Create<IServerConfigurationManager>(
@@ -236,6 +238,38 @@ public sealed class ApiAccessTests : IAsyncLifetime
 
         Assert.Equal((1, 1), (result.GetProperty("total").GetInt32(), result.GetProperty(count).GetInt32()));
         Assert.Equal($"Upload Shaper: {action} of user1 (device1), item1 by boss: {count}", Assert.Single(_log.Entries).Message);
+    }
+
+    [Theory]
+    [InlineData("StopStream", "stopped")]
+    [InlineData("RestartStream", "restarted")]
+    public async Task The_gap_is_no_404(string path, string count)
+    {
+        var session = Obedient();
+        var key = new SessionKey(session.UserId, session.DeviceId);
+        var tracker = _host.Services.GetRequiredService<PlaybackTracker>();
+        tracker.Report(
+            key,
+            new PlaybackProgressEventArgs
+            {
+                Session = session,
+                MediaInfo = session.NowPlayingItem,
+                PlaybackPositionTicks = 10_000_000,
+                PlaySessionId = "a",
+            },
+            started: true);
+        // A late stop of the replaced play cleared the session.
+        session.NowPlayingItem = null;
+        session.PlayState = new PlayerStateInfo();
+        _sessions.OnStop = _ =>
+        {
+            tracker.Stopped(key, T.Item(1), "a");
+            return Task.CompletedTask;
+        };
+
+        var result = await Json(await Send(HttpMethod.Post, path, body: Body(key.ToString(), T.Item(1))));
+
+        Assert.Equal((1, 1), (result.GetProperty("total").GetInt32(), result.GetProperty(count).GetInt32()));
     }
 
     [Fact]

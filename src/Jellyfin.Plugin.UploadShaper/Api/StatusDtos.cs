@@ -35,8 +35,9 @@ public sealed record BandwidthSaverDto(bool Enabled, double StreamLimitMbps, dou
 /// <param name="RestartBlocked">Only in the status: name of <c>RestartBlock</c>, null = can be restarted.</param>
 /// <param name="Reason">
 /// Only in answers to actions. Restart: for "Skipped" a name of <c>RestartBlock</c>; for "NotConfirmed" "KeepsPlaying",
-/// "NotReported", "Stopped", "SendFailed" or "Unknown". Stop: "Restarting" for a session that was switching over to a
-/// restarted playback, else left out.
+/// "NotReported", "Stopped", "SendFailed" or "Unknown". Stop, "NotConfirmed" only: "Restarting" for a session that was
+/// switching over to a restarted playback, else "NoRemoteControl" for a player without media control that has a second
+/// session, else left out.
 /// </param>
 public sealed record RemoteStreamDto(
     string UserName,

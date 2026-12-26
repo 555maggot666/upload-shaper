@@ -252,7 +252,8 @@ public sealed class PluginConfigurationTests : IDisposable
         _sessions.Start!(null, Report(session, 3, "ep3"));
         session.NowPlayingItem = null;
         _sessions.Stopped!(null, Stop(session, 2, "ep2"));
-        _time.Advance(TimeSpan.FromSeconds(5));
+        // For 30 seconds after its start the new play still counts as playing.
+        _time.Advance(TimeSpan.FromSeconds(31));
         reservations.Sweep(service.PlayingSessions);
         _time.Advance(TimeSpan.FromSeconds(35));
         Assert.Empty(reservations.Snapshot()!.Reservations);
@@ -554,9 +555,15 @@ public sealed class PluginConfigurationTests : IDisposable
         reservations.Acquire(T.Req(1));
         Plays(session, 1);
         _sessions.Start!(null, Report(session, 1));
+        // An obedient client also reports the stop; without it the answer waits for the silence.
+        _sessions.OnStop = _ =>
+        {
+            session.NowPlayingItem = null;
+            _sessions.Stopped!(null, Stop(session, 1));
+            return Task.CompletedTask;
+        };
 
         await Control(reservations).StopAsync(Guid.NewGuid());
-        _sessions.Stopped!(null, Stop(session, 1));
         Assert.Empty(reservations.Snapshot()!.Reservations);
 
         Plays(session, 1);
@@ -640,7 +647,7 @@ public sealed class PluginConfigurationTests : IDisposable
         withDate.LastPausedDate = pausedAt;
         sessions.Add(3).PlayState.IsPaused = true;
         var reservations = new ReservationService(NullLogger<ReservationService>.Instance, new UploadMeter(), new DownloadMeter());
-        using var service = new ReservationSweepService(reservations, sessions.Manager, _lookup, NullLogger<ReservationSweepService>.Instance);
+        using var service = new ReservationSweepService(reservations, sessions.Manager, _lookup, new PlaybackTracker(_time), NullLogger<ReservationSweepService>.Instance);
         var before = DateTimeOffset.UtcNow;
 
         var playing = service.PlayingSessions();
@@ -673,7 +680,7 @@ public sealed class PluginConfigurationTests : IDisposable
     }
 
     private ReservationSweepService Sweeper(ReservationService reservations, ILogger<ReservationSweepService>? log = null) =>
-        new(reservations, _sessions.Manager, _lookup, log ?? NullLogger<ReservationSweepService>.Instance);
+        new(reservations, _sessions.Manager, _lookup, Tracker, log ?? NullLogger<ReservationSweepService>.Instance);
 
     /// <summary>Fails on the line about a taken over stream, which is written after the takeover.</summary>
     private sealed class BrokenLogger : ILogger<ReservationService>
@@ -691,8 +698,13 @@ public sealed class PluginConfigurationTests : IDisposable
         }
     }
 
+    private PlaybackTracker? _tracker;
+
+    // One for the sweep service and the stream control, as on the server.
+    private PlaybackTracker Tracker => _tracker ??= new PlaybackTracker(_time);
+
     private StreamControl Control(ReservationService reservations) =>
-        new(_sessions.Manager, _lookup, reservations, NullLogger<StreamControl>.Instance, TimeSpan.Zero);
+        new(_sessions.Manager, _lookup, reservations, Tracker, NullLogger<StreamControl>.Instance, TimeSpan.Zero);
 
     /// <summary>A started plugin and sweep service on <see cref="_sessions"/>; events and sweeps come from the test.</summary>
     private async Task<(ReservationSweepService Service, ReservationService Reservations)> Run(
@@ -735,7 +747,7 @@ public sealed class PluginConfigurationTests : IDisposable
             return null;
         });
         var reservations = new ReservationService(NullLogger<ReservationService>.Instance, new UploadMeter(), new DownloadMeter());
-        var service = new ReservationSweepService(reservations, sessions, _lookup, NullLogger<ReservationSweepService>.Instance);
+        var service = new ReservationSweepService(reservations, sessions, _lookup, new PlaybackTracker(), NullLogger<ReservationSweepService>.Instance);
         await service.StartAsync(CancellationToken.None);
         // The service runs in the background; the configuration is applied before it subscribes to the sessions.
         await subscribed.Task.WaitAsync(TimeSpan.FromSeconds(10));

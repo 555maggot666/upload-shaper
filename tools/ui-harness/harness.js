@@ -8,7 +8,7 @@
     'users-empty', 'users-filled', 'users-many', 'users-error', 'measurement-stale', 'measurement-down', 'measurement-invalid', 'measurement-off',
     'no-cover', 'unknown-bitrate', 'states', 'loading', 'warnings', 'error', 'invalid', 'inactive', 'disabled',
     'stored-download', 'saver-on', 'saver-off', 'saver-fail', 'saver-settings', 'saver-lost',
-    'stop-full', 'stop-partial', 'stop-none', 'stop-unreadable',
+    'stop-full', 'stop-partial', 'stop-none', 'stop-unsupported', 'stop-unreadable',
     'cards-actions', 'restart-full', 'restart-partial', 'restart-none', 'restart-blocked',
     'paused-active', 'paused-inactive', 'paused-mixed', 'adopted', 'client-limit',
     'showcase', 'showcase-downloads', 'showcase-saver', 'showcase-paused', 'showcase-phone', 'showcase-settings'];
@@ -282,6 +282,7 @@
   } else if (scenario.indexOf('stop-') === 0) {
     model.unreadable = scenario === 'stop-unreadable';
     model.Streams = [dune(), severance({ DeviceName: 'Living Room TV' }), arrival()];
+    if (scenario === 'stop-unsupported') { model.Streams.forEach(function (t) { t.NoStop = t.UserName === 'anna'; }); }
   } else if (scenario === 'cards-actions') {
     // Long texts and every state of the card buttons: each reason, waiting, grace period, inactive, bandwidth saver.
     model.saver = true; model.measured = 29;
@@ -399,17 +400,19 @@
     var s = Object.assign({ Playing: isPlaying(t) }, t);
     if (s.Playing) { s.RestartBlocked = restartBlocked(t); }
     delete s.Block;
+    delete s.NoStop;
     return s;
   }
-  // 'stop-partial' keeps anna playing, 'stop-none' everybody. window.__switching = user name: that app is switching over to a
-  // restarted playback, so it plays nothing and is not confirmed.
+  // 'stop-partial' keeps anna playing, 'stop-none' everybody, 'stop-unsupported' anna, whose player has no media control but a
+  // second session.
+  // window.__switching = user name: that app is switching over to a restarted playback, so it plays nothing and is not confirmed.
   function stopStreams(targets) {
     var kept = targets.filter(function (t) {
-      return t.UserName === window.__switching || scenario === 'stop-none' || (scenario === 'stop-partial' && t.UserName === 'anna');
+      return t.UserName === window.__switching || t.NoStop || scenario === 'stop-none' || (scenario === 'stop-partial' && t.UserName === 'anna');
     });
     model.Streams = model.Streams.filter(function (t) { return targets.indexOf(t) < 0 || kept.indexOf(t) >= 0; });
     var notConfirmed = kept.map(function (t) {
-      if (t.UserName !== window.__switching) { return remoteStream(t); }
+      if (t.UserName !== window.__switching) { return remoteStream(t, t.NoStop ? { Reason: 'NoRemoteControl' } : {}); }
       t.State = 'Pending';
       return remoteStream(t, { Reason: 'Restarting' });
     });

@@ -92,7 +92,8 @@ Example, with one episode stream and one download:
   (0 = not a number in the configuration). Left out while no configuration has been applied.
 - `RemoteStreams`: the remote sessions that play something, that is what [Stop streams](#stop-streams) would stop, apart
   from sessions that are just switching over to a restarted playback. It comes
-  from Jellyfin's sessions, not from `Streams`. Left out if the sessions cannot be read. Each entry has `UserName`,
+  from Jellyfin's sessions and their playback events, not from `Streams`. It does not mirror the sessions exactly: a session
+  that Jellyfin shows as playing nothing in the [gap after a restart](how-it-works.md#stream-lifecycle) is still listed. Left out if the sessions cannot be read. Each entry has `UserName`,
   `DeviceName`, `SeriesName`, `SeasonNumber`, `EpisodeNumber`, `ItemName`, `Key` (as for [streams](#streams), left out if the
   session has no device ID), `ItemId` and `RestartBlocked` (a [reason](how-it-works.md#restart-streams), left out if the stream
   can be restarted).
@@ -136,7 +137,8 @@ Example, with one episode stream and one download:
 - `Playback`: left out unless a matching session with a known play method is running. `Method` is `DirectPlay`, `DirectStream`
   or `Transcode`; `VideoDirect` (video not re-encoded) and `TargetMbps` (target bitrate) are set for transcodes only.
 - `Playing`: a remote session with this `Key` is playing the item, so it can be stopped. `false` also while the sessions cannot
-  be read.
+  be read. Like `RemoteStreams`, it stays `true` in the [gap after a restart](how-it-works.md#stream-lifecycle), although
+  Jellyfin's session shows nothing.
 - `RestartBlocked`: a [reason](how-it-works.md#restart-streams) why the stream cannot be restarted. Left out if it can be, and
   while `Playing` is `false`.
 
@@ -191,7 +193,7 @@ It returns the same object as `BandwidthSaver` in the [status](#status):
 ## Stop streams
 
 `POST /UploadShaper/StopStreams` (no body) [stops the remote streams](how-it-works.md#stop-active-streams). It answers after at
-most about 5 seconds.
+most about 5 seconds, or about 12 to 20 while a session is in the [gap after a restart](how-it-works.md#stream-lifecycle).
 
 ```json
 { "Total": 3, "Stopped": 2, "NotConfirmed": [ { "UserName": "...", "DeviceName": "...", "ItemName": "..." } ] }
@@ -202,7 +204,9 @@ most about 5 seconds.
 - `NotConfirmed`: the others, with the fields of `RemoteStreams` in the [status](#status) without `RestartBlocked`. A session
   with a pending [restart](#restart-streams) that stops playing is never counted as stopped and carries
   `"Reason": "Restarting"`: the new playback can still start. One that plays nothing because its app is switching over is
-  sent the command too.
+  sent the command too. Any other entry whose playing session has no media control but a
+  [second session](how-it-works.md#apps-with-a-second-session), which got the command too, carries
+  `"Reason": "NoRemoteControl"`: the app does not support stopping remotely.
 
 ## Restart streams
 
