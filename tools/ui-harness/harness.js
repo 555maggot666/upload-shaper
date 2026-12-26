@@ -10,7 +10,7 @@
     'stored-download', 'saver-on', 'saver-off', 'saver-fail', 'saver-settings', 'saver-lost',
     'stop-full', 'stop-partial', 'stop-none', 'stop-unreadable',
     'cards-actions', 'restart-full', 'restart-partial', 'restart-none', 'restart-blocked',
-    'paused-active', 'paused-inactive', 'paused-mixed', 'adopted',
+    'paused-active', 'paused-inactive', 'paused-mixed', 'adopted', 'client-limit',
     'showcase', 'showcase-downloads', 'showcase-saver', 'showcase-paused', 'showcase-phone', 'showcase-settings'];
   var params = new URLSearchParams(location.search);
   var scenario = params.get('scenario') || 'several';
@@ -44,16 +44,18 @@
 
   var round = function (n) { return Math.round(n * 100) / 100; };
   var seq = 0;
-  // Stream after the status contract; "age" = seconds since the start, ReservedMbps defaults to min(source, limit).
+  // What a transcode reserves: the app's maximum, else the source, at most the limit.
+  var reservation = function (t) { return Math.min(t.ClientMaxMbps ?? t.SourceMbps ?? t.LimitMbps, t.LimitMbps); };
+  // Stream after the status contract; "age" = seconds since the start, ReservedMbps defaults to reservation().
   function stream(o) {
     var t = {
       Key: o.UserName + '|' + o.DeviceName, ItemId: 'item' + (++seq), ClientName: 'Jellyfin Web',
       SeriesName: null, SeasonNumber: null, EpisodeNumber: null, ImageItemId: null, ImageTag: null,
-      SourceMbps: null, State: 'Active', ReleasingInSeconds: null, PausedForSeconds: null, Playback: null
+      SourceMbps: null, ClientMaxMbps: null, State: 'Active', ReleasingInSeconds: null, PausedForSeconds: null, Playback: null
     };
     Object.keys(o).forEach(function (k) { t[k] = o[k]; });
     t.SinceUtc = new Date(Date.now() - t.age * 1000).toISOString();
-    if (t.ReservedMbps === undefined) { t.ReservedMbps = t.SourceMbps === null ? t.LimitMbps : Math.min(t.SourceMbps, t.LimitMbps); }
+    if (t.ReservedMbps === undefined) { t.ReservedMbps = reservation(t); }
     if (t.ReleasingInSeconds !== null && t.State === 'Active') { t.State = 'Releasing'; }
     if (t.State === 'Inactive') { t.ReservedMbps = 0; }
     return t;
@@ -315,6 +317,18 @@
   } else if (scenario === 'paused-mixed') {
     model.Streams = [severance(), arrival({ PausedForSeconds: 180 }), longOne({ State: 'Inactive', PausedForSeconds: 1500, age: 2400 })];
     model.measured = 17.5; model.downloads.items = downloads([9]);
+  } else if (scenario === 'client-limit') {
+    // Apps that ask for less than the source: a plain one, the longest numbers, an unknown source, direct play (still
+    // reserves the source) and one waiting for playback.
+    config.UploadCapacityMbps = 200; config.LimitsMbps = [100, 10, 6, 4]; model.measured = 110;
+    var asked = function (o) {
+      return Object.assign({ SourceMbps: 8.24, ClientMaxMbps: 4, LimitMbps: 4, Reason: 'FitsClientLimit', Playback: DOWN(4) }, o);
+    };
+    model.Streams = [dune(asked()),
+      longOne(asked({ SourceMbps: 123.45, ClientMaxMbps: 87.65, LimitMbps: 100, Playback: DOWN(87.65) })),
+      arrival(asked({ SourceMbps: null })),
+      severance(asked({ ReservedMbps: 8.24, Playback: DIRECT })),
+      andor(asked({ State: 'Pending', age: 6, Playback: null }))];
   } else if (scenario === 'adopted') {
     // Four streams that were already running (no limit, so ReservedMbps is given; Jellyfin leaves LimitMbps out) and a normal one.
     var running = { LimitMbps: undefined, Reason: 'AlreadyRunning', AvailableAtStartMbps: 0, age: 90 };
@@ -415,7 +429,7 @@
       t.SinceUtc = new Date().toISOString();
       if (model.saver) {
         Object.assign(t, SAVING);
-        t.ReservedMbps = Math.min(t.SourceMbps === null ? t.LimitMbps : t.SourceMbps, t.LimitMbps);
+        t.ReservedMbps = reservation(t);
       }
       model.Streams.splice(model.Streams.indexOf(t), 1);
       model.Streams.push(t);

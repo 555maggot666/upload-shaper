@@ -145,8 +145,8 @@ public sealed class ReservationService
     }
 
     /// <summary>See <see cref="ReservationAllocator.Confirm"/>.</summary>
-    public void Confirm(SessionKey session, Guid? itemId, DateTimeOffset? pausedSince = null, string? playSessionId = null, bool started = false) =>
-        _allocator?.Confirm(session, itemId, _clock(), pausedSince, playSessionId, started);
+    public void Confirm(SessionKey session, Guid? itemId, DateTimeOffset? pausedSince = null, string? playSessionId = null, bool started = false, bool? direct = null) =>
+        _allocator?.Confirm(session, itemId, _clock(), pausedSince, playSessionId, started, direct);
 
     /// <summary>See <see cref="ReservationAllocator.BeginRelease"/>.</summary>
     public void BeginRelease(SessionKey session, Guid? itemId, bool lost = false, string? playSessionId = null) =>

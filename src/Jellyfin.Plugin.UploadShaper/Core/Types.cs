@@ -50,7 +50,8 @@ public sealed record ReservationRequest(
     string UserName,
     string DeviceName,
     string ClientName,
-    string ItemName);
+    string ItemName,
+    long? ClientMaxBps = null);
 
 /// <summary>What a session is playing right now.</summary>
 /// <param name="PausedSince">Null = playing.</param>
@@ -59,6 +60,7 @@ public sealed record ReservationRequest(
 /// <param name="SourceBps">Slow lookup, only called for an adoption and outside the allocator's lock.</param>
 /// <param name="PlaySessionId">Only known from events.</param>
 /// <param name="JustStarted">Reported by a start event, so no measurement contains it yet.</param>
+/// <param name="Direct">True = the source is sent as it is (direct play or stream), false = transcoded, null = not reported.</param>
 public sealed record PlayingStream(
     SessionKey Session,
     Guid ItemId,
@@ -72,11 +74,19 @@ public sealed record PlayingStream(
     string ClientName,
     string ItemName,
     string? PlaySessionId = null,
-    bool JustStarted = false);
+    bool JustStarted = false,
+    bool? Direct = null);
 
 /// <param name="LimitBps">Null = the stream was already running when the plugin noticed it.</param>
 /// <param name="Since">When the limit was granted; without a limit when the stream was noticed.</param>
 /// <param name="PausedFor">Length of the current pause; only set in snapshots and when released for being paused.</param>
+/// <param name="ClientMaxBps">
+/// The maximum the client last asked for, only if it is below what the stream would otherwise need; else null.
+/// </param>
+/// <param name="DirectLimitBps">
+/// The limit the stream would have had without the client maximum when the limit was granted; direct play is reserved with
+/// it. Null without a limit.
+/// </param>
 public sealed record ReservationInfo(
     SessionKey Session,
     Guid ItemId,
@@ -92,12 +102,17 @@ public sealed record ReservationInfo(
     ReservationState State,
     LimitReason Reason,
     long AvailableAtStartBps,
-    TimeSpan? PausedFor = null);
+    TimeSpan? PausedFor = null,
+    long? ClientMaxBps = null,
+    long? DirectLimitBps = null);
 
-/// <summary>Why a stream got its limit; decided at allocation time and kept when the limit is reused.</summary>
+/// <summary>
+/// Why a stream got its limit; decided at allocation time. When the limit is reused, it only follows a changed client maximum.
+/// </summary>
 public enum LimitReason
 {
     FitsSource,
+    FitsClientLimit,
     LimitedByAvailable,
     CappedAtHighest,
     MinimumApplied,

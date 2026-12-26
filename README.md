@@ -27,8 +27,9 @@ limit for remote playback:
 ## What it does
 
 - Gives each **new** remote stream one of your stream limits: the largest that
-  fits into the free upload, up to the first step that covers the source. If
-  none fits, it gets the lowest. A stream is never refused.
+  fits into the free upload, up to the first step that covers what the stream
+  needs: the source bitrate, or the app's own maximum if that is lower. If none
+  fits, it gets the lowest. A stream is never refused.
 - Lets remote direct downloads share what the streams leave over. Selected
   users can download without a limit.
 - Optionally reads a measured upload value, so that other traffic on your
@@ -64,6 +65,10 @@ upload.
 | 5 | 9 | 6 | Fits, reserves 5 |
 | 12 | 4 | 4 | Limited by free upload |
 | 3 | 0 | 4 | Minimum, nothing fits |
+
+The app's maximum counts too: an 8.24 Mbps source gets the limit 4 and reserves
+4 Mbps if the app asks for at most 4, and the limit 6 with 5 Mbps reserved if it
+asks for at most 5. Direct play still reserves the source.
 
 See [how a stream limit is chosen](docs/how-it-works.md#how-a-stream-limit-is-chosen).
 
@@ -110,17 +115,24 @@ All settings are described in [configuration](docs/configuration.md).
   restart of the playback, which interrupts it for a few seconds and does not
   work with every app.
 - Direct Play is not throttled. A limit only takes effect when Jellyfin
-  transcodes because of it.
+  transcodes because of it. Direct play reserves the source bitrate, which can
+  be more than the shown limit.
 - Live TV is not supported: do not expect a limit for it.
 - Of the downloads, only Jellyfin's download endpoint
   (`/Items/{id}/Download`) is throttled.
 - Only Jellyfin 12.2 and newer is supported.
 
-Verified on one real server (Jellyfin 12.2): LAN downloads are not throttled; two remote downloads share the budget equally; switching the
-bandwidth saver on or off acts on running downloads at once and on new streams; "Stop active streams"; a paused stream releases its bandwidth
-after the timeout and reserves it again on resume. Not yet observed on a real server, only covered by automated tests: taking over streams
-that were already running; users with unlimited downloads. **Restart is not yet verified on a real server**, and neither is stopping a
-single stream from its card.
+Verified on one real server (Jellyfin 12.2): LAN downloads are not throttled;
+two remote downloads share the budget equally; switching the bandwidth saver on
+or off acts on running downloads at once and on new streams; "Stop active
+streams"; a paused stream releases its bandwidth after the timeout and reserves
+it again on resume. Not yet observed on a real server, only covered by automated
+tests: taking over streams that were already running; users with unlimited
+downloads; the effect of the app's maximum on limit and reservation.
+
+Verified in Jellyfin 12.2 with Jellyfin Web: restart, the position after it, a
+hand-picked audio track, the bandwidth saver and stopping a single stream. **For
+other apps this is not verified.**
 
 ## FAQ
 

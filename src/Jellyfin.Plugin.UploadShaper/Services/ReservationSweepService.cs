@@ -112,12 +112,13 @@ public sealed class ReservationSweepService : BackgroundService
                 // The session is current; the start event never says "paused" and arrives late.
                 var paused = e.Session?.PlayState?.IsPaused ?? e.IsPaused;
                 var playSessionId = PlaySessionId(e);
-                _reservations.Confirm(key, e.Item?.Id, PausedSince(paused, e.Session), playSessionId, started);
+                var stream = e.Session is { } session ? Read(session) : null;
+                var reported = stream is not null && e.Item?.Id == stream.ItemId;
+                _reservations.Confirm(key, e.Item?.Id, PausedSince(paused, e.Session), playSessionId, started, reported ? stream!.Direct : null);
 
                 // What the session plays now counts: a report that arrives after the stop finds nothing to take over.
-                if (e.Session is { } session && Read(session) is { } stream)
+                if (stream is not null)
                 {
-                    var reported = e.Item?.Id == stream.ItemId;
                     _reservations.Adopt(stream with { PlaySessionId = reported ? playSessionId : null, JustStarted = started && reported });
                 }
             }
@@ -183,7 +184,8 @@ public sealed class ReservationSweepService : BackgroundService
             session.UserName ?? string.Empty,
             session.DeviceName ?? string.Empty,
             session.Client ?? string.Empty,
-            item.Name ?? string.Empty);
+            item.Name ?? string.Empty,
+            Direct: state?.PlayMethod is { } method ? method != PlayMethod.Transcode : null);
     }
 
     // An address that cannot be judged counts as local, so the stream is not taken over; the reconciliation still sees it.

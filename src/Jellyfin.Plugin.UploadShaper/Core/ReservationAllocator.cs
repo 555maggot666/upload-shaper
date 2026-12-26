@@ -77,7 +77,8 @@ public sealed class ReservationAllocator
     /// <param name="pausedSince">Null = playing, else when the pause began according to the server.</param>
     /// <param name="playSessionId">Remembered to tell a late stop of another play apart; null = unknown.</param>
     /// <param name="started">The report is the start of a playback; this tells a restarted play from the replaced one.</param>
-    public void Confirm(SessionKey session, Guid? itemId, DateTimeOffset now, DateTimeOffset? pausedSince = null, string? playSessionId = null, bool started = false)
+    /// <param name="direct">See <see cref="PlayingStream.Direct"/>.</param>
+    public void Confirm(SessionKey session, Guid? itemId, DateTimeOffset now, DateTimeOffset? pausedSince = null, string? playSessionId = null, bool started = false, bool? direct = null)
     {
         ReservationInfo? resumed = null;
         var released = new List<(ReservationInfo, ReleaseReason)>();
@@ -102,7 +103,7 @@ public sealed class ReservationAllocator
                 }
 
                 entry.PlaySessionId = playSessionId ?? entry.PlaySessionId;
-                if (Observe(entry, pausedSince, now))
+                if (Observe(entry, pausedSince, now, direct: direct))
                 {
                     resumed = entry.Info;
                 }
@@ -259,7 +260,7 @@ public sealed class ReservationAllocator
                         continue;
                     }
 
-                    if (Observe(entry, stream.PausedSince, now, stream.TranscodeBps))
+                    if (Observe(entry, stream.PausedSince, now, stream.TranscodeBps, stream.Direct))
                     {
                         resumed.Add(entry.Info);
                     }
@@ -326,8 +327,15 @@ public sealed class ReservationAllocator
                     LimitReason.AlreadyRunning,
                     0);
             var source = info.SourceBps ?? sourceBps;
-            var rate = stream.TranscodeBps ?? source ?? info.LimitBps ?? _settings.LimitsBps[0];
-            info = info with { SourceBps = source, ReservedBps = info.LimitBps is { } limit ? Math.Min(limit, rate) : rate };
+            // A source that is only known now may turn out to be below the client's maximum.
+            info = WithClientMax(info with { SourceBps = source }, ClientMax(info.ClientMaxBps, source, info.LimitBps));
+            var reserved = (info.LimitBps, stream.TranscodeBps) switch
+            {
+                ({ } limit, { } rate) => Math.Min(limit, rate),
+                ({ }, null) => Reservation(info, stream.Direct),
+                (null, var rate) => rate ?? source ?? _settings.LimitsBps[0],
+            };
+            info = info with { ReservedBps = reserved };
 
             // It was sending all along, so the measurement contains it since its last counted period ended. Only one that
             // has just started is in no measurement yet.
@@ -335,6 +343,7 @@ public sealed class ReservationAllocator
             var entry = new Entry(info)
             {
                 PlaySessionId = stream.PlaySessionId,
+                Direct = stream.Direct,
                 CountedSince = stream.JustStarted && now > ended ? now : ended,
             };
             entry.Activate(ReservationState.Active);
@@ -391,37 +400,43 @@ public sealed class ReservationAllocator
             ? pending
             : null;
         var replacedPlay = restart?.OldPlaySessionId;
+        var awaitsNewPlay = restart is not null;
 
         if (_entries.TryGetValue(request.Session, out var existing))
         {
+            var sameItem = existing.Info.ItemId == request.ItemId;
             // An inactive stream holds nothing and an unknown limit is none to keep, so asking again is a new allocation.
-            if (restart is null && existing.Info.ItemId == request.ItemId && existing.Info.LimitBps is { } kept && !existing.StopRequested
+            if (restart is null && sameItem && existing.Info.LimitBps is not null && !existing.StopRequested
                 && existing.Info.State != ReservationState.Inactive)
             {
-                // A taken over stream reserved what it sent then; after a new request it may send up to its limit.
-                var full = Cost(kept, existing.Info.SourceBps);
-                if (full != existing.Info.ReservedBps)
+                var source = existing.Info.SourceBps;
+                var wish = ClientMax(request.ClientMaxBps, source, existing.Info.LimitBps);
+                // Asking for more than last time is a new allocation too, if that reaches a higher step.
+                if (Step(wish ?? source) <= Step(existing.Info.ClientMaxBps ?? source))
                 {
-                    Interlocked.Increment(ref _version);
+                    existing.Info = WithClientMax(existing.Info, wish);
+                    // A taken over stream reserved what it sent then; after a new request it may send up to its limit.
+                    ChangeReserved(existing, Reservation(existing.Info, existing.Direct), now, sentUntilNow: true);
+                    existing.Info = existing.Info with { ExpiresAt = expiresAt, State = ReservationState.Pending };
+                    existing.Reason = ReleaseReason.Expired;
+                    existing.PlaySessionId = null;   // the next play has a new one
+                    return new AcquireResult(AcquireOutcome.Reused, existing.Info.LimitBps, existing.Info);
                 }
-
-                existing.FullReservedBps = full;
-                existing.Info = existing.Info with { ReservedBps = full, ExpiresAt = expiresAt, State = ReservationState.Pending };
-                existing.Reason = ReleaseReason.Expired;
-                existing.PlaySessionId = null;   // the next play has a new one
-                return new AcquireResult(AcquireOutcome.Reused, existing.Info.LimitBps, existing.Info);
             }
 
-            if (restart is not null && existing.Info.ItemId == request.ItemId)
+            // The successor for the same item still waits for, and ignores, what its predecessor did.
+            if (sameItem)
             {
-                replacedPlay = existing.PlaySessionId ?? replacedPlay;
+                replacedPlay = restart is null ? existing.ReplacedPlay : existing.PlaySessionId ?? replacedPlay;
+                awaitsNewPlay |= existing.AwaitsNewPlay;
             }
 
             Remove(existing, ReleaseReason.Replaced, now, released);
         }
 
         // Calculated after a replaced reservation was removed, so it does not count against its successor.
-        var (limit, reason, available) = Allocate(request.SourceBps, measured, downloads, now);
+        var clientMax = ClientMax(request.ClientMaxBps, request.SourceBps);
+        var (limit, reason, available, directLimit) = Allocate(clientMax, request.SourceBps, measured, downloads, now);
         var info = new ReservationInfo(
             request.Session,
             request.ItemId,
@@ -431,18 +446,18 @@ public sealed class ReservationAllocator
             request.ItemName,
             limit,
             request.SourceBps,
-            Cost(limit, request.SourceBps),
+            Cost(limit, clientMax ?? request.SourceBps),
             now,
             expiresAt,
             ReservationState.Pending,
             reason,
-            available);
-        var entry = new Entry(info);
+            available,
+            ClientMaxBps: clientMax,
+            DirectLimitBps: directLimit);
+        var entry = new Entry(info) { AwaitsNewPlay = awaitsNewPlay, ReplacedPlay = replacedPlay };
         if (restart is not null)
         {
             restart.Requested = true;
-            entry.AwaitsNewPlay = true;
-            entry.ReplacedPlay = replacedPlay;
         }
 
         _entries[request.Session] = entry;
@@ -450,33 +465,109 @@ public sealed class ReservationAllocator
         return new AcquireResult(AcquireOutcome.Granted, info.LimitBps, info);
     }
 
-    // The wish is the smallest limit that covers the source, else the highest one.
-    // Granted is the largest limit up to the wish that still fits, else the smallest limit.
-    private (long LimitBps, LimitReason Reason, long AvailableBps) Allocate(long? sourceBps, MeasuredUpload? measured, DownloadLoad downloads, DateTimeOffset now)
+    // The stream needs the client's maximum if that counts (see ClientMax), else its source. Its step is the smallest limit
+    // that covers this, else the highest one. Granted is the largest limit up to the step that still fits, else the smallest.
+    private (long LimitBps, LimitReason Reason, long AvailableBps, long DirectLimitBps) Allocate(long? clientMaxBps, long? sourceBps, MeasuredUpload? measured, DownloadLoad downloads, DateTimeOffset now)
     {
-        var limits = _settings.LimitsBps;
         var available = Usage(measured, downloads, now).AvailableBps;
         if (_settings.FixedLimitBps is { } fixedLimit)
         {
-            return (fixedLimit, LimitReason.BandwidthSaver, available);
+            return (fixedLimit, LimitReason.BandwidthSaver, available, fixedLimit);
         }
 
-        var wish = sourceBps is { } source ? limits.Where(l => l >= source).DefaultIfEmpty(limits[0]).Min() : limits[0];
-        var limit = limits.FirstOrDefault(l => l <= wish && Cost(l, sourceBps) <= available);
+        var (limit, reason) = Choose(clientMaxBps, sourceBps, available);
+        // Direct play needs the limit without the maximum; decided now, so that later settings do not change it.
+        return (limit, reason, available, Math.Max(limit, Choose(null, sourceBps, available).LimitBps));
+    }
 
-        if (limit == 0)
-        {
-            return (limits[^1], LimitReason.MinimumApplied, available);
-        }
+    private (long LimitBps, LimitReason Reason) Choose(long? clientMaxBps, long? sourceBps, long availableBps)
+    {
+        var demand = clientMaxBps ?? sourceBps;
+        var step = Step(demand);
+        var limit = _settings.LimitsBps.FirstOrDefault(l => l <= step && Cost(l, demand) <= availableBps);
+        return limit == 0
+            ? (_settings.LimitsBps[^1], LimitReason.MinimumApplied)
+            : (limit, ReasonFor(limit, clientMaxBps, sourceBps));
+    }
 
-        var reason = sourceBps switch
+    private long Step(long? demandBps) =>
+        _settings.LimitsBps.Where(l => l >= demandBps).DefaultIfEmpty(_settings.LimitsBps[0]).Min();
+
+    // The client's maximum only counts if it is positive and lowers what the stream needs. With an unknown source that is
+    // anything up to the highest limit that can be granted, or that the stream keeps.
+    private long? ClientMax(long? bps, long? sourceBps, long? keptLimitBps = null)
+    {
+        var highest = Math.Max(Math.Max(_settings.LimitsBps[0], _settings.FixedLimitBps ?? 0), keptLimitBps ?? 0);
+        var lowers = sourceBps is { } source ? bps < source : bps <= highest;
+        return bps > 0 && lowers ? bps : null;
+    }
+
+    private LimitReason ReasonFor(long limitBps, long? clientMaxBps, long? sourceBps)
+    {
+        var demand = clientMaxBps ?? sourceBps;
+        var step = Step(demand);
+        return demand switch
         {
             null => LimitReason.BitrateUnknown,
-            _ when limit < wish => LimitReason.LimitedByAvailable,
-            _ when sourceBps > wish => LimitReason.CappedAtHighest,
-            _ => LimitReason.FitsSource,
+            // A kept limit can be off the current steps and still cover the demand.
+            _ when limitBps >= demand => clientMaxBps is null ? LimitReason.FitsSource : LimitReason.FitsClientLimit,
+            _ when limitBps < step => LimitReason.LimitedByAvailable,
+            _ => LimitReason.CappedAtHighest,
         };
-        return (limit, reason, available);
+    }
+
+    // The reason follows a changed client maximum; it never explains the saver's or the minimum limit. While the kept limit
+    // stays below the demand, why it was chosen stays too, whatever the steps are now.
+    private ReservationInfo WithClientMax(ReservationInfo info, long? clientMaxBps)
+    {
+        var reason = info.Reason;
+        if (clientMaxBps != info.ClientMaxBps && reason is not (LimitReason.MinimumApplied or LimitReason.BandwidthSaver))
+        {
+            var stillBelow = reason is LimitReason.LimitedByAvailable or LimitReason.CappedAtHighest
+                && info.LimitBps < (clientMaxBps ?? info.SourceBps);
+            if (!stillBelow)
+            {
+                reason = ReasonFor(info.LimitBps!.Value, clientMaxBps, info.SourceBps);
+            }
+        }
+
+        return info with { ClientMaxBps = clientMaxBps, Reason = reason };
+    }
+
+    // What a stream with a known limit reserves. Sent directly, the whole source goes out whatever the client asked for, so
+    // it counts with the limit it would have had without that maximum.
+    private static long Reservation(ReservationInfo info, bool? direct) =>
+        direct == true
+            ? Cost(info.DirectLimitBps!.Value, info.SourceBps)
+            : Cost(info.LimitBps!.Value, info.ClientMaxBps ?? info.SourceBps);
+
+    // Changes the reservation of a stream with a known limit. An inactive one holds it from when it plays again.
+    private void ChangeReserved(Entry entry, long bps, DateTimeOffset now, bool sentUntilNow)
+    {
+        if (bps == entry.FullReservedBps)
+        {
+            return;
+        }
+
+        entry.FullReservedBps = bps;
+        if (entry.Info.State == ReservationState.Inactive)
+        {
+            return;
+        }
+
+        if (sentUntilNow)
+        {
+            // The measurement holds the old rate up to here; a stopped or paused stream only until then. One that only
+            // disappeared kept sending.
+            var stopped = entry.Reason == ReleaseReason.Orphaned ? null : entry.StoppedAt;
+            var end = stopped ?? (now - (Elapsed - entry.PausedAt)) ?? now;
+            end = end > entry.CountedSince ? end : entry.CountedSince;
+            AddEnded(entry, end);
+            entry.CountedSince = end;
+        }
+
+        entry.Info = entry.Info with { ReservedBps = bps };
+        Interlocked.Increment(ref _version);
     }
 
     // Other upload is what remains of the measurement after the downloads and the streams' part of the measured time.
@@ -517,9 +608,9 @@ public sealed class ReservationAllocator
         return overlap > TimeSpan.Zero ? overlap / (measured.To - measured.From) : 0;
     }
 
-    // A source below the limit only needs its own bitrate.
-    private static long Cost(long limitBps, long? sourceBps) =>
-        sourceBps is { } s ? Math.Min(limitBps, s) : limitBps;
+    // A stream that needs less than its limit only reserves that.
+    private static long Cost(long limitBps, long? demandBps) =>
+        demandBps is { } demand ? Math.Min(limitBps, demand) : limitBps;
 
     private bool CanAdoptLocked(PlayingStream stream)
     {
@@ -559,7 +650,7 @@ public sealed class ReservationAllocator
 
     /// <summary>Takes over that the session has the item open, playing or paused.</summary>
     /// <returns>An inactive stream plays again.</returns>
-    private bool Observe(Entry entry, DateTimeOffset? pausedSince, DateTimeOffset now, long? transcodeBps = null)
+    private bool Observe(Entry entry, DateTimeOffset? pausedSince, DateTimeOffset now, long? transcodeBps = null, bool? direct = null)
     {
         // Playing again after a stop: keep what played before it, the gap is not stream time. A stream that only
         // disappeared kept sending.
@@ -592,6 +683,15 @@ public sealed class ReservationAllocator
                 entry.Info = entry.Info with { ReservedBps = rate };
                 Interlocked.Increment(ref _version);
             }
+        }
+
+        // Only a change counts, so that a taken over transcode keeps its reported rate. A method that is first known late
+        // was in use all along.
+        if (entry.Info.LimitBps is not null && direct is not null && direct != entry.Direct)
+        {
+            var switched = entry.Direct is not null;
+            entry.Direct = direct;
+            ChangeReserved(entry, Reservation(entry.Info, direct), now, sentUntilNow: switched);
         }
 
         var resumed = inactive && pausedSince is null;
@@ -767,6 +867,9 @@ public sealed class ReservationAllocator
 
         /// <summary>What the stream reserves while it is not inactive.</summary>
         public long FullReservedBps { get; set; }
+
+        /// <summary>The play method last reported, see <see cref="PlayingStream.Direct"/>.</summary>
+        public bool? Direct { get; set; }
 
         /// <summary>See <see cref="ReservationAllocator.RequestStop"/>.</summary>
         public bool StopRequested { get; set; }

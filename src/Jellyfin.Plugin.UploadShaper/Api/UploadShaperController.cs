@@ -357,6 +357,7 @@ public class UploadShaperController : ControllerBase
             image?.ImageItemId?.ToString("N"),
             image?.ImageTag,
             t.SourceBps is { } source ? Mbps(source) : null,
+            t.ClientMaxBps is { } clientMax ? Mbps(clientMax) : null,
             t.Reason.ToString(),
             Mbps(t.AvailableAtStartBps),
             session is null ? null : new PlaybackDto(session.Method.ToString(), session.VideoDirect, session.TargetBps is { } target ? Mbps(target) : null),

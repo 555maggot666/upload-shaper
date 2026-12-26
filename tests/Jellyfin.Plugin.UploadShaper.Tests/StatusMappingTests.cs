@@ -168,6 +168,18 @@ public class StatusMappingTests
     }
 
     [Fact]
+    public void The_client_maximum_is_only_reported_if_it_lowers_the_stream()
+    {
+        var service = Service();
+        service.Acquire(T.Req(1, sourceMbps: 8) with { ClientMaxBps = 4 * T.M });
+        service.Acquire(T.Req(2, sourceMbps: 8) with { ClientMaxBps = 20 * T.M });
+        var streams = Build(service).Streams.ToDictionary(t => t.UserName);
+
+        Assert.Equal((4d, "FitsClientLimit", 4d), (streams["user1"].ClientMaxMbps, streams["user1"].Reason, streams["user1"].ReservedMbps));
+        Assert.Equal((null, "FitsSource"), (streams["user2"].ClientMaxMbps, streams["user2"].Reason));
+    }
+
+    [Fact]
     public void No_matching_session_gives_null_playback()
     {
         var service = Service();

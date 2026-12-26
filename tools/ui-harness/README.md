@@ -26,7 +26,9 @@ Scenarios via `?scenario=` (default `several`):
 - Users with unlimited downloads (setting): `users-empty` (none selected), `users-filled` (two selected plus one deleted id,
   which disappears on save), `users-many` (40 long names, 12 selected), `users-error` (user list fails: saving keeps the ids).
 - Measurement: `measurement-stale`, `measurement-down`, `measurement-invalid`, `measurement-off` (no URL configured).
-- Cards: `no-cover` (one stream without image, one with a broken image URL), `unknown-bitrate`, `states` (starting, ending, direct stream, transcode, no playback session).
+- Cards: `no-cover` (one stream without image, one with a broken image URL), `unknown-bitrate`, `states` (starting, ending, direct stream, transcode, no playback session),
+  `client-limit` (apps that ask for less than the source: transcode, the longest numbers, unknown source, direct play that
+  still reserves the source, waiting for playback).
 - Paused streams: `paused-active` (one stream paused for 3 min, still reserved), `paused-inactive` (only one inactive stream, paused
   for 25 min), `paused-mixed` (playing, paused and inactive with a long title, one download).
 - Already running streams: `adopted` (no limit and no bar: direct play, transcode, unknown bitrate paused for 3 min with a long

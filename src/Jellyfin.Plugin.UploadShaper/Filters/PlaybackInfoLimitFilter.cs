@@ -75,6 +75,11 @@ public sealed class PlaybackInfoLimitFilter : IAsyncActionFilter
             return;
         }
 
+        // A value of 0 or less wins the precedence like any other and then counts as none, as in Jellyfin.
+        var wish = Argument(context, MaxBitrateArgument) as int?
+            ?? ReadBodyProperty(body, "MaxStreamingBitrate") as int?
+            ?? (ReadBodyProperty(body, "DeviceProfile") as DeviceProfile)?.MaxStreamingBitrate;
+        wish = wish > 0 ? wish : null;
         var request = new ReservationRequest(
             new SessionKey(userId, deviceId),
             itemId,
@@ -83,13 +88,11 @@ public sealed class PlaybackInfoLimitFilter : IAsyncActionFilter
             _lookup.GetUserName(userId),
             user.JellyfinDevice(),
             user.JellyfinClient(),
-            item.Name);
+            item.Name,
+            wish);
 
         if (_reservations.Acquire(request) is { LimitBps: { } limitBps })
         {
-            var wish = Argument(context, MaxBitrateArgument) as int?
-                ?? ReadBodyProperty(body, "MaxStreamingBitrate") as int?
-                ?? (ReadBodyProperty(body, "DeviceProfile") as DeviceProfile)?.MaxStreamingBitrate;
             context.ActionArguments[MaxBitrateArgument] = (int)Math.Min(wish ?? int.MaxValue, limitBps);
         }
     }

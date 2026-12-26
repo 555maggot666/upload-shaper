@@ -96,10 +96,22 @@ const confirm = (page) => page.click('#us-action-confirm');
 // Each check gets a fresh page; "expected" = how many failures the page is meant to log.
 const CHECKS = {
   async 'layout of the states'(open) {
-    for (const [scenario, theme] of [['cards-actions'], ['cards-actions', 'light'], ['states'], ['paused-mixed'], ['stop-unreadable'], ['restart-blocked'], ['adopted']]) {
+    for (const [scenario, theme] of [['cards-actions'], ['cards-actions', 'light'], ['states'], ['paused-mixed'], ['stop-unreadable'], ['restart-blocked'], ['adopted'],
+      ['client-limit'], ['client-limit', 'light']]) {
       const page = await open(scenario, theme);
       await fits(page, `${scenario} ${theme ?? ''}`);
     }
+  },
+
+  async 'the app asked for less than the source'(open) {
+    const page = await open('client-limit');
+    const reason = (user) => card(page, user).li.locator('.us-reason-text').textContent();
+    assert.equal(await reason('alex'), 'The app asked for at most 4\u00a0Mbps (source 8.24\u00a0Mbps).');
+    assert.equal(await reason('tom'), 'The app asked for at most 4\u00a0Mbps.', 'unknown source');
+    assert.ok(await card(page, 'alex').li.locator('.us-reason-text').isVisible());
+    assert.ok(await card(page, 'alex').li.locator('.us-reason-label').isHidden(), 'the value is not from the start');
+    assert.match(await card(page, 'anna').li.textContent(), /Stream limit 4\u00a0Mbps.*Reserved 8\.24\u00a0Mbps/, 'direct play above the limit');
+    for (const user of ['alex', 'tom', 'lena']) { assert.doesNotMatch(await card(page, user).li.textContent(), /Reserved/, user); }
   },
 
   async 'restart of one card while the list changes'(open) {

@@ -594,6 +594,40 @@ public sealed class PluginConfigurationTests : IDisposable
         Assert.Equal((expected, true, _time.GetUtcNow()), (stream.TranscodeBps, stream.IsRemote, stream.ReportedAt));
     }
 
+    [Theory]
+    [InlineData(PlayMethod.DirectPlay, true)]
+    [InlineData(PlayMethod.DirectStream, true)]
+    [InlineData(PlayMethod.Transcode, false)]
+    [InlineData(null, null)]
+    public void The_reconciliation_reads_whether_the_source_is_sent_as_it_is(PlayMethod? method, bool? direct)
+    {
+        using var service = Sweeper(new ReservationService(NullLogger<ReservationService>.Instance, new UploadMeter(), new DownloadMeter()));
+        var session = _sessions.Add(1);
+        Plays(session, 1);
+        session.PlayState.PlayMethod = method;
+
+        Assert.Equal(direct, service.PlayingSessions()[T.Sess(1)].Direct);
+    }
+
+    [Theory]
+    [InlineData(true, 1, 8_240_000)]
+    [InlineData(false, 1, 8_240_000)]
+    // The session already shows another item than the report is about.
+    [InlineData(false, 2, 4_000_000)]
+    public async Task A_playback_report_of_a_direct_play_corrects_the_reservation(bool start, int shown, long reserved)
+    {
+        var (service, reservations) = await Run();
+        using var running = service;
+        reservations.Acquire(T.Req(1) with { SourceBps = 8_240_000, ClientMaxBps = 4 * T.M });
+        var session = _sessions.Add(1);
+        Plays(session, shown);
+        session.PlayState.PlayMethod = PlayMethod.DirectPlay;
+
+        (start ? _sessions.Start : _sessions.Progress)!(null, Report(session, 1));
+
+        Assert.Equal(reserved, Assert.Single(reservations.Snapshot()!.Reservations).ReservedBps);
+    }
+
     [Fact]
     public void The_reconciliation_reads_since_when_a_session_is_paused()
     {

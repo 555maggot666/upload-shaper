@@ -119,10 +119,14 @@ Example, with one episode stream and one download:
 - `ImageItemId`, `ImageTag`: cover image (for episodes the series poster); both left out if there is none.
 - `UserName`, `DeviceName`, `ClientName`: who plays.
 - `SourceMbps`: bitrate of the source, left out if unknown.
+- `ClientMaxMbps`: the maximum the app asked for in its latest request. Left out unless it is below the source bitrate (with
+  an unknown source: at most the highest or bandwidth saver limit, or the limit the stream keeps), see
+  [client maximum](how-it-works.md#how-a-stream-limit-is-chosen).
 - `LimitMbps`: the stream limit; left out for an
   [already running stream](how-it-works.md#already-running-streams) whose limit is unknown.
-- `ReservedMbps`: reserved bandwidth.
-- `Reason`: why the limit was chosen, see [How a stream limit is chosen](how-it-works.md#how-a-stream-limit-is-chosen).
+- `ReservedMbps`: reserved bandwidth. It can exceed `LimitMbps` for [direct play](how-it-works.md#direct-play).
+- `Reason`: why the limit was chosen, for example `FitsSource` or `FitsClientLimit` (the limit covers the app's maximum), see
+  [How a stream limit is chosen](how-it-works.md#how-a-stream-limit-is-chosen).
 - `AvailableAtStartMbps`: free upload when the limit was granted, 0 for `AlreadyRunning`.
 - `State`: `Pending` (waiting for playback to start), `Active` (playing or briefly paused), `Releasing` (grace period) or
   `Inactive` ([paused too long](how-it-works.md#paused-streams), also during a grace period; `ReservedMbps` is 0).

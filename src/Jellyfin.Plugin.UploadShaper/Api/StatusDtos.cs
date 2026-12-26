@@ -151,6 +151,7 @@ public sealed record MeasurementDto(string State, double? AverageMbps, double? L
 /// <param name="SeriesName">Episodes only: series name, else null (then <c>ItemName</c> is the episode title).</param>
 /// <param name="ImageItemId">The series id for episodes, else the item; null together with <c>ImageTag</c> = no image.</param>
 /// <param name="SourceMbps">Bitrate of the source, null = unknown.</param>
+/// <param name="ClientMaxMbps">The maximum the client asked for, null = none below what the stream would otherwise need.</param>
 /// <param name="Reason">Name of <c>LimitReason</c>; "AlreadyRunning" = taken over without a limit.</param>
 /// <param name="AvailableAtStartMbps">Free upload when the limit was granted; 0 for "AlreadyRunning".</param>
 /// <param name="Playback">Null unless a matching session with a known play method is running.</param>
@@ -170,6 +171,7 @@ public sealed record StreamDto(
     string? ImageItemId,
     string? ImageTag,
     double? SourceMbps,
+    double? ClientMaxMbps,
     string Reason,
     double AvailableAtStartMbps,
     PlaybackDto? Playback,

@@ -229,6 +229,32 @@ public class PlaybackInfoLimitFilterTests
         Assert.Equal(2_000_000, profileWins.ActionArguments["maxStreamingBitrate"]);
     }
 
+    [Theory]
+    [InlineData(4_000_000, null, null, 4_000_000, 4_000_000)]
+    [InlineData(null, 4_000_000, null, 4_000_000, 4_000_000)]
+    [InlineData(null, null, 4_000_000, 4_000_000, 4_000_000)]
+    [InlineData(4_000_000, 5_000_000, 6_000_000, 4_000_000, 4_000_000)]
+    [InlineData(null, 5_000_000, 3_000_000, 5_000_000, 5_000_000)]
+    [InlineData(0, 3_000_000, 3_000_000, 8_240_000, TenMbps)]
+    [InlineData(null, -1, 3_000_000, 8_240_000, TenMbps)]
+    [InlineData(null, null, 0, 8_240_000, TenMbps)]
+    public async Task The_client_maximum_is_reserved_and_sent_on_every_request(int? query, int? body, int? profile, long reserved, int sent)
+    {
+        var h = new FilterHarness();
+        h.Lookup.SourceBps = 8_240_000;
+
+        // The second request reuses the reservation.
+        for (var request = 0; request < 2; request++)
+        {
+            var dto = new FakeBody { MaxStreamingBitrate = body, DeviceProfile = new DeviceProfile { MaxStreamingBitrate = profile } };
+            var context = FilterHarness.Context(query: query, body: dto);
+            await h.RunAsync(context);
+
+            Assert.Equal(sent, context.ActionArguments["maxStreamingBitrate"]);
+            Assert.Equal(reserved, Assert.Single(h.Reservations.Snapshot()!.Reservations).ReservedBps);
+        }
+    }
+
     [Fact]
     public async Task Media_source_id_query_wins_over_body()
     {

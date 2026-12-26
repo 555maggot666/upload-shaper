@@ -12,7 +12,7 @@ Dashboard → Plugins → **Upload Shaper**. From top to bottom the page shows:
 - configuration errors and warnings about [Jellyfin limits](how-it-works.md#jellyfin-limits).
 - **Active streams**: one bar showing how the upload is used (streams, downloads, other upload, free, safety reserve), the
   download budget and its reason, the state of the [measurement](upload-measurement.md#measurement-states) and one card per
-  stream with cover, title, user and device, source bitrate against the stream limit, the reason, the play method and the start
+  stream with cover, title, user and device, source bitrate against the stream limit (and what is reserved, if that is more than the limit), the reason, the play method and the start
   time. A paused stream also says for how long. An [already running stream](how-it-works.md#already-running-streams) without a
   known limit has no bar; its card shows the source bitrate, what is reserved and "Already running. Limit not set by the
   plugin." An inactive stream is shown muted with a dashed border; it is not part of the bar or of the number of active streams.

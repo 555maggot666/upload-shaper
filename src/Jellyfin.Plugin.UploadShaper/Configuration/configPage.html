@@ -216,7 +216,7 @@
                 }
             </style>
 
-            <p class="us-muted">Gives every new remote stream a limit that matches its source bitrate and the available upload. Direct downloads share one bandwidth budget. Streams and downloads on the local network are not limited.</p>
+            <p class="us-muted">Gives every new remote stream a limit that matches its source bitrate, the quality set in the app and the available upload. Direct downloads share one bandwidth budget. Streams and downloads on the local network are not limited.</p>
 
             <section id="us-saver-section" class="us-section us-saver-grid" aria-label="Bandwidth saver" tabindex="-1">
                 <div class="checkboxContainer us-saver-switch">
@@ -1064,7 +1064,7 @@
 
                 function mbps(n) { return fmt(n) + '\u00a0Mbps'; }
 
-                // One sentence per reason, numbers as they were at start; an unknown reason gives none.
+                // One sentence per reason, numbers as they were at start (the app's maximum: its latest request); an unknown reason gives none.
                 function reasonText(t) {
                     if (t.Reason === 'AlreadyRunning') { return 'Already running. Limit not set by the plugin.'; }   // has no limit
                     var limit = num(t.LimitMbps), src = num(t.SourceMbps), avail = num(t.AvailableAtStartMbps);
@@ -1075,6 +1075,9 @@
                             if (src === null) { return ''; }
                             return (method === 'DirectPlay' || method === 'DirectStream' ? 'Original quality fits: ' : 'Source bitrate fits: ')
                                 + mbps(src) + ' required, ' + mbps(avail) + ' available.';
+                        case 'FitsClientLimit':
+                            var asked = num(t.ClientMaxMbps);
+                            return asked === null ? '' : 'The app asked for at most ' + mbps(asked) + (src === null ? '' : ' (source ' + mbps(src) + ')') + '.';
                         case 'LimitedByAvailable': return 'Limited to ' + mbps(limit) + ': ' + mbps(avail) + ' available at start.';
                         case 'BandwidthSaver': return 'Bandwidth saver: limited to ' + mbps(limit) + '.';
                         case 'CappedAtHighest': return 'Capped at the highest limit of ' + mbps(limit) + '.';
@@ -1292,7 +1295,8 @@
                     if (limit !== null) { parts.push('Stream limit ' + mbps(limit)); }
                     if (isOver) { parts.push('Source above limit'); }
                     var reserved = num(t.ReservedMbps);
-                    if (limit === null && reserved > 0) { parts.push('Reserved ' + mbps(reserved)); }
+                    // Above the limit: direct play still sends the source. Shown so that the cards add up to the total.
+                    if (reserved > 0 && (limit === null || reserved > limit)) { parts.push('Reserved ' + mbps(reserved)); }
                     setText(r.rateText, parts.join(' · '));
                     // Without a limit there is no bar; the text then has to be read itself.
                     r.track.hidden = limit === null;
@@ -1303,7 +1307,7 @@
                     var reason = reasonText(t);
                     setText(r.reasonText, reason);
                     r.reason.hidden = !reason;
-                    r.reasonLabel.hidden = t.Reason === 'BandwidthSaver' || t.Reason === 'AlreadyRunning' || reason.indexOf('at start') >= 0;
+                    r.reasonLabel.hidden = t.Reason === 'BandwidthSaver' || t.Reason === 'AlreadyRunning' || t.Reason === 'FitsClientLimit' || reason.indexOf('at start') >= 0;
                     var pause = pauseText(t);
                     setText(r.pause, pause);
                     r.pause.hidden = !pause;
