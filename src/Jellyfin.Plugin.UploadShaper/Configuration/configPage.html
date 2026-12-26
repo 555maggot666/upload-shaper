@@ -151,34 +151,50 @@
                 .us-nums dd { margin: 0; font-size: 1.25rem; font-weight: 700; overflow-wrap: anywhere; }
                 .us-download .us-rate-track { margin: 0; }
 
-                /* Bandwidth saver: switch, note and stop button above everything else. */
+                /* Bandwidth saver: switch, note and the buttons for all streams above everything else. */
                 .us-saver-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
                 .us-saver-grid > * { grid-column: 1 / -1; min-width: 0; }
                 .us-page .us-saver-grid .checkboxContainer { margin: 0; }
                 .us-saver-grid input:disabled + span, .us-saver-grid input[aria-disabled="true"] + span { opacity: .6; }
                 .us-page .us-saver-grid .us-error:empty { margin: 0; }
                 .us-page .us-saver-label { font-size: 1.125rem; font-weight: 700; }
-                .us-page .us-saver-hint, .us-page .us-stop-unread { margin: .25rem 0 0; font-size: .9rem; overflow-wrap: anywhere; }
+                .us-page .us-saver-hint, .us-page .us-action-note { margin: .25rem 0 0; font-size: .9rem; overflow-wrap: anywhere; }
                 .us-saver-note { margin-top: .5rem; overflow-wrap: anywhere; }
                 .us-page .us-saver-note p { margin: 0; }
                 .us-saver-note.us-is-on { padding: .6rem .8rem; border: 2px solid var(--us-accent); border-radius: .4rem; }
                 .us-saver-note.us-is-on #us-saver-text { font-weight: 700; }
                 .us-page .us-saver-note #us-saver-kept { margin-top: .35rem; }
-                .us-page .us-stop-box { margin-top: .75rem; }
+                .us-page .us-action-box { margin-top: .75rem; }
+                .us-action-buttons { display: flex; flex-wrap: wrap; gap: .75rem; }
                 /* Outlined: the switch is the primary control. */
-                .us-page button.us-stop { width: 100%; color: inherit; background: transparent; border: 1px solid var(--us-free-border); font-weight: 400; }
-                .us-page .us-stop-result { margin: .75rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
-                .us-page .us-stop-result:empty { margin: 0; }
-                .us-stop-result.us-is-warn { padding: .6rem .8rem; border: 1px solid var(--us-warn-border); border-radius: .4rem; background: var(--us-warn-bg); }
-                .us-stop-result.us-is-error { color: var(--us-err-text); }
+                .us-page .us-action-buttons button { flex: 1 1 100%; color: inherit; background: transparent; border: 1px solid var(--us-free-border); font-weight: 400; }
+                .us-page .us-action-buttons button.us-danger, .us-page .us-card-actions button.us-danger, .us-page .us-dialog-actions button.us-danger { color: var(--us-err-text); background: transparent; border: 1px solid var(--us-err-border); }
+                /* Stacked buttons: the note sits directly under Restart, its button. */
+                .us-page .us-action-buttons .us-action-note { flex: 1 1 100%; margin-top: -.5rem; }
+                .us-page .us-action-result { margin: .75rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
+                .us-page .us-action-result:empty, .us-page .us-card-result:empty { margin: 0; }
+                .us-page .us-action-result.us-is-warn, .us-page .us-card-result.us-is-warn { padding: .6rem .8rem; border: 1px solid var(--us-warn-border); border-radius: .4rem; background: var(--us-warn-bg); }
+                .us-action-result.us-is-error, .us-card-result.us-is-error { color: var(--us-err-text); }
+
+                /* Restart and Stop on each stream card. */
+                .us-stream > .us-card-foot { grid-column: 1 / -1; }
+                .us-card-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+                .us-page .us-card-actions .us-btn { width: 100%; }
+                .us-page .us-card-actions .us-btn[aria-disabled="true"] { cursor: default; filter: grayscale(1); }
+                .us-page .us-card-actions .us-btn.us-is-busy { opacity: 1; cursor: progress; }
+                .us-page .us-card-block, .us-page .us-card-result { margin: .5rem 0 0; font-size: .875rem; overflow-wrap: anywhere; }
+                .us-page .us-card-result { font-weight: 600; }
                 .us-dialog { width: min(28rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); padding: 1rem; color: inherit; background: var(--us-sticky-bg); border: 1px solid var(--us-free-border); border-radius: .5rem; }
                 .us-dialog[open] { display: flex; flex-direction: column; }
                 .us-dialog::backdrop { background: rgba(0, 0, 0, .65); }
-                .us-stop-list { min-height: 0; overflow-y: auto; margin: 0 0 .75rem; padding: 0; list-style: none; }
-                .us-stop-list li { padding: .5rem 0; border-bottom: 1px solid var(--us-border); overflow-wrap: anywhere; }
-                .us-stop-list strong { display: block; }
+                .us-action-body { min-height: 0; overflow-y: auto; margin: 0 0 .75rem; }
+                .us-page .us-action-body h3 { margin: .75rem 0 0; font-size: 1rem; }
+                .us-page .us-action-body p { margin: 0; }
+                .us-action-list { margin: 0; padding: 0; list-style: none; }
+                .us-action-list li { padding: .5rem 0; border-bottom: 1px solid var(--us-border); overflow-wrap: anywhere; }
+                .us-action-list strong, .us-action-list .us-muted { display: block; }
                 .us-dialog-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-                .us-dialog-actions .us-btn { flex: 1 1 8rem; }
+                .us-dialog-actions .us-btn { flex: 1 1 auto; white-space: nowrap; }
                 .us-details { margin: 0 0 1rem; }
                 .us-details summary { min-height: 44px; padding: .65rem 0; font-weight: 600; cursor: pointer; }
                 @media (min-width: 800px) {
@@ -189,9 +205,10 @@
                     .us-saver-grid { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; column-gap: 1rem; }
                     .us-saver-grid .us-saver-switch { grid-column: 1; grid-row: 1; }
                     .us-saver-grid .us-saver-hint { grid-column: 1; grid-row: 2; }
-                    .us-page .us-stop-box { grid-column: 2; grid-row: 1 / span 2; max-width: 22rem; margin: 0; }
-                    .us-page button.us-stop { width: auto; }
-                    .us-stop-box { text-align: right; }
+                    .us-page .us-action-box { grid-column: 2; grid-row: 1 / span 2; max-width: 28rem; margin: 0; text-align: right; }
+                    .us-action-buttons { justify-content: flex-end; }
+                    .us-page .us-action-buttons button { flex: 0 1 auto; }
+                    .us-page .us-action-buttons .us-action-note { order: 1; margin-top: 0; }
                 }
                 .us-page :focus-visible { outline: 2px solid var(--us-accent); outline-offset: 2px; }
                 @media (prefers-reduced-motion: reduce) {
@@ -214,19 +231,31 @@
                     <p id="us-saver-kept"></p>
                 </div>
                 <div id="us-saver-error" class="us-error" role="alert"></div>
-                <div class="us-stop-box">
-                    <button id="us-stop" type="button" is="emby-button" class="emby-button us-btn us-stop" aria-describedby="us-stop-unread" disabled><span>Stop active streams</span></button>
-                    <p id="us-stop-unread" class="us-stop-unread" hidden></p>
+                <div class="us-action-box">
+                    <div class="us-action-buttons">
+                        <button id="us-restart" type="button" is="emby-button" class="emby-button us-btn" aria-describedby="us-action-unread us-restart-note" disabled><span>Restart active streams</span></button>
+                        <p id="us-restart-note" class="us-action-note" hidden></p>
+                        <button id="us-stop" type="button" is="emby-button" class="emby-button us-btn us-danger" aria-describedby="us-action-unread" disabled><span>Stop active streams</span></button>
+                    </div>
+                    <p id="us-action-unread" class="us-action-note" hidden></p>
                 </div>
-                <p id="us-stop-result" class="us-stop-result" role="status" tabindex="-1"></p>
-                <dialog id="us-stop-dialog" class="us-dialog" aria-labelledby="us-stop-title">
-                    <h2 id="us-stop-title">Stop active streams?</h2>
-                    <ul id="us-stop-list" class="us-stop-list" aria-label="Streams to stop"></ul>
-                    <p id="us-stop-empty" hidden></p>
-                    <p class="us-muted">Local playback is not stopped.</p>
+                <p id="us-action-result" class="us-action-result" role="status" tabindex="-1"></p>
+                <dialog id="us-action-dialog" class="us-dialog" aria-labelledby="us-action-title" aria-describedby="us-action-text">
+                    <h2 id="us-action-title"></h2>
+                    <p id="us-action-text"></p>
+                    <div class="us-action-body">
+                        <ul id="us-action-list" class="us-action-list"></ul>
+                        <p id="us-action-empty" role="status"></p>
+                        <p id="us-action-reason" class="us-sr" role="status"></p>
+                        <div id="us-action-skipped" hidden>
+                            <h3 id="us-action-skipped-title">Cannot be restarted</h3>
+                            <ul id="us-action-skipped-list" class="us-action-list" aria-labelledby="us-action-skipped-title"></ul>
+                        </div>
+                    </div>
+                    <p id="us-action-local" class="us-muted"></p>
                     <div class="us-dialog-actions">
-                        <button id="us-stop-cancel" type="button" is="emby-button" class="raised emby-button us-btn" autofocus><span>Cancel</span></button>
-                        <button id="us-stop-confirm" type="button" is="emby-button" class="raised button-submit emby-button us-btn"><span>Stop streams</span></button>
+                        <button id="us-action-cancel" type="button" is="emby-button" class="raised emby-button us-btn" autofocus><span>Cancel</span></button>
+                        <button id="us-action-confirm" type="button" is="emby-button" class="raised button-submit emby-button us-btn"><span></span></button>
                     </div>
                 </dialog>
             </section>
@@ -238,7 +267,7 @@
 
             <section class="us-section" aria-labelledby="us-status-title">
                 <div class="us-status-head">
-                    <h2 id="us-status-title">Active streams</h2>
+                    <h2 id="us-status-title" tabindex="-1">Active streams</h2>
                     <div class="us-status-tools">
                         <p id="us-stamp" class="us-stamp us-muted"></p>
                         <button id="us-refresh" type="button" is="emby-button" class="raised emby-button us-btn">
@@ -274,7 +303,7 @@
                     <p id="us-over" class="us-over"></p>
                     <p id="us-meas" class="us-meas" hidden></p>
                     <ul id="us-streams" class="us-streams" aria-label="Streams" hidden></ul>
-                    <div id="us-state" class="us-state">Loading status…</div>
+                    <div id="us-state" class="us-state" tabindex="-1">Loading status…</div>
                     <div id="us-dl-section" class="us-dl-section" hidden>
                         <h2 id="us-dl-title">Active downloads</h2>
                         <ul id="us-dl-cards" class="us-streams" aria-labelledby="us-dl-title" hidden></ul>
@@ -444,10 +473,10 @@
                     return noAnswer(err) ? 'No answer from the server. Check ' + check + '.' : failText(err, what);
                 }
 
-                // Rejects with { timeout: true } after STATUS_TIMEOUT_MS; Promise.race drops a late answer.
-                function withTimeout(request) {
+                // Rejects with { timeout: true } after ms (default STATUS_TIMEOUT_MS); Promise.race drops a late answer.
+                function withTimeout(request, ms) {
                     var timer, timeout = new Promise(function (resolve, reject) {
-                        timer = setTimeout(function () { reject({ timeout: true }); }, STATUS_TIMEOUT_MS);
+                        timer = setTimeout(function () { reject({ timeout: true }); }, ms || STATUS_TIMEOUT_MS);
                     });
                     return Promise.race([request, timeout]).finally(function () { clearTimeout(timer); });
                 }
@@ -884,6 +913,7 @@
 
                 var POLL_MS = 10000;
                 var STATUS_TIMEOUT_MS = 15000;
+                var RESTART_TIMEOUT_MS = 30000;   // the server waits up to 15 s for the apps
                 var pollTimer = null;
                 var inFlight = false;   // is a status request running?
                 var queued = false;     // an immediate reload was requested meanwhile
@@ -897,10 +927,35 @@
                 var announced = null;
                 var lastStatus = null;
                 var saverBusy = false;  // is a request of the bandwidth saver switch running?
-                var stopping = false;
                 var wantedSaver = null;  // position asked for by a switch request that failed
-                var unsettled = null;    // open result of the last stop: { owners: streams waited for (null = any), done: final text }
+                var unsettled = null;    // open result of the last stop: { keys: streams waited for (null = any), done: final text, cls }
+                var allBusy = { restart: false, stop: false };   // is an action for all streams running?
+                var lastAll = 0;         // the result line takes only the answer of the action for all started last
+                var actions = new Map(); // Key -> action of a stream card: { kind, itemId, busy, text, cls, ended }
+                var cardOrder = new Map(); // Key -> place of its stream card, kept as long as the page lives
+                var asked = null;        // what the dialog asks for: { kind, opener, key, itemId }; without key = all streams
+                var blockIds = 0;
                 var UNREADABLE = 'The active streams cannot be read right now.';
+                var ENDED = 'This stream has ended or plays something else now.';
+                var NOT_PLAYING = 'No playback on the device right now.';
+                // Why a stream cannot be restarted: [in the result line, on the card].
+                var BLOCKS = {
+                    PluginInactive: ['plugin not active', 'Restarting needs an active plugin.'],
+                    NoRemoteControl: ['no remote control', 'This app cannot be controlled remotely.'],
+                    NotSupportedMedia: ['not a video', 'Only videos can be restarted, not music or live TV.'],
+                    Paused: ['paused', 'Paused streams cannot be restarted.'],
+                    ClientTooOld: ['app too old', 'Update the Jellyfin app to 0.20.2 or newer.'],
+                    PositionUnknown: ['position unknown', 'The playback position is unknown.'],
+                    Busy: ['restart already running', 'A restart is already running.']
+                };
+                var OTHER_BLOCK = ['cannot be restarted', 'This stream cannot be restarted right now.'];
+                var NOT_CONFIRMED = {
+                    KeepsPlaying: 'The app did not restart the stream. It keeps playing with its current limit.',
+                    NotReported: 'The app asked for a new stream limit but has not reported playback yet. Check the device.',
+                    SendFailed: 'The restart command could not be sent. Check the server log.',
+                    Stopped: 'A stop was requested before the restart was confirmed. Check the device.',
+                    Unknown: 'The app did not confirm the restart. Check the device.'
+                };
 
                 function setStatusBusy(busy, quiet) {
                     $('us-status').setAttribute('aria-busy', busy ? 'true' : 'false');
@@ -1136,9 +1191,62 @@
                     var reason = make('p', 'us-reason'), pause = make('p', 'us-pause'), line = make('p', 'us-line us-muted');
                     var reasonLabel = make('span', 'us-reason-label', 'At start:'), reasonText = make('span', 'us-reason-text');
                     reason.append(reasonLabel, reasonText);
-                    li.append(rate, reason, pause, line);
-                    li._r = Object.assign(head, bar, { meta: meta, rateText: rateText, reason: reason, reasonLabel: reasonLabel, reasonText: reasonText, pause: pause, line: line });
+
+                    var foot = make('div', 'us-card-foot'), buttons = make('div', 'us-card-actions');
+                    var block = make('p', 'us-card-block us-muted'), result = make('p', 'us-card-result');
+                    block.id = 'us-block-' + (++blockIds);
+                    result.setAttribute('role', 'status');
+                    var button = function (kind, cls) {
+                        var b = make('button', 'emby-button us-btn ' + cls);
+                        b.type = 'button';
+                        b.append(make('span'));
+                        b.addEventListener('click', function () {
+                            if (b.getAttribute('aria-disabled') !== 'true') {
+                                openAction({ kind: kind, key: li._t.Key, itemId: li._t.ItemId, opener: b });
+                            }
+                        });
+                        buttons.append(b);
+                        return b;
+                    };
+                    var restart = button('restart', 'raised button-submit'), stop = button('stop', 'us-danger');
+                    restart.setAttribute('aria-describedby', block.id);
+                    foot.append(buttons, block, result);
+
+                    li.append(rate, reason, pause, line, foot);
+                    li._r = Object.assign(head, bar, { meta: meta, rateText: rateText, reason: reason, reasonLabel: reasonLabel, reasonText: reasonText, pause: pause, line: line,
+                        restart: restart, stop: stop, block: block, result: result });
                     return li;
+                }
+
+                function blockText(reason) { return BLOCKS[reason] || OTHER_BLOCK; }
+
+                // aria-disabled instead of disabled: the button keeps the focus.
+                function setAction(button, label, off, busy, t) {
+                    var tp = titleParts(t);
+                    setText(button.firstChild, label);
+                    button.setAttribute('aria-disabled', off ? 'true' : 'false');
+                    button.classList.toggle('us-is-busy', busy);
+                    button.setAttribute('aria-label', [label, tp.title || 'Unknown title', tp.sub, t.UserName || 'Unknown user', t.DeviceName].filter(Boolean).join(', '));
+                }
+
+                // The buttons of a card, what keeps them from working and how the last action ended.
+                function updateActions(li, t) {
+                    var r = li._r, action = actions.get(t.Key);
+                    var busy = action && action.busy ? action.kind : '';
+                    var done = action && !action.busy ? action : null;
+                    // Stop stays possible during a restart, also while the old playback has already ended.
+                    var stoppable = t.Playing || busy === 'restart';
+                    setAction(r.restart, busy === 'restart' ? 'Restarting…' : 'Restart', !!busy || !t.Playing || !!t.RestartBlocked, busy === 'restart', t);
+                    setAction(r.stop, busy === 'stop' ? 'Stopping…' : 'Stop', busy === 'stop' || !stoppable, busy === 'stop', t);
+                    if (stoppable) { r.stop.removeAttribute('aria-describedby'); } else { r.stop.setAttribute('aria-describedby', r.block.id); }
+
+                    // "ended" replaces a result that is only true during playback; empty removes it.
+                    if (done && done.ended !== undefined && !t.Playing) { done.text = done.ended; done.cls = ''; }
+                    setText(r.result, done ? done.text : '');
+                    r.result.className = 'us-card-result' + (done && done.cls ? ' ' + done.cls : '');
+                    var block = busy ? '' : !t.Playing ? NOT_PLAYING : t.RestartBlocked ? blockText(t.RestartBlocked)[1] : '';
+                    setText(r.block, block);
+                    r.block.hidden = !block || block === r.result.textContent;
                 }
 
                 // The <img> is replaced only when the URL changes, otherwise the node stays (no reload).
@@ -1203,6 +1311,8 @@
                     var line = lineText(t);
                     setText(r.line, line);
                     r.line.hidden = !line;
+                    li._t = t;
+                    updateActions(li, t);
                 }
 
                 function userName(d) {
@@ -1283,6 +1393,11 @@
                         used.add(k);
                         return k;
                     });
+                    // The card that has the focus, or gets it back when the dialog closes.
+                    var dialogOpen = $('us-action-dialog').open;
+                    var held = dialogOpen ? asked.opener : document.activeElement;
+                    var own = list.contains(held) ? held.closest('li') : null;
+                    var before = Array.from(list.children);
                     map.forEach(function (li, key) {
                         if (!used.has(key)) { li.remove(); map.delete(key); }
                     });
@@ -1293,10 +1408,28 @@
                         var ref = list.children[i] || null;
                         if (ref !== li) { list.insertBefore(li, ref); }
                     });
+                    if (!own || own.isConnected) { return; }
+                    // Its card is gone: on to the next one, else the previous; the empty-state text only without any card.
+                    var at = before.indexOf(own);
+                    var near = before.slice(at + 1).concat(before.slice(0, at).reverse()).filter(function (li) { return li.isConnected; })[0];
+                    var target = (near || list).querySelector('button') || $('us-state');
+                    if (dialogOpen) { asked.opener = target; } else { target.focus({ preventScroll: true }); }
+                    // After the rest is rendered, which still moves things.
+                    requestAnimationFrame(function () { target.scrollIntoView({ block: 'nearest' }); });
                 }
 
+                // Cards keep the place where their stream showed first: a restarted stream is listed anew by the server.
                 function syncStreams(streams) {
-                    syncCards($('us-streams'), cards, streams, function (t) { return t.Key || (t.UserName + '|' + t.DeviceName); }, createStream, updateStream);
+                    // A finished result belongs to its card and item. A running action stays, its card can be gone for a moment.
+                    actions.forEach(function (action, key) {
+                        var shown = streams.some(function (t) { return t.Key === key && (action.itemId === null || action.itemId === t.ItemId); });
+                        if (!action.busy && !shown) { actions.delete(key); }
+                    });
+                    streams.forEach(function (t) {
+                        if (!cardOrder.has(t.Key)) { cardOrder.set(t.Key, cardOrder.size); }
+                    });
+                    var ordered = streams.slice().sort(function (a, b) { return cardOrder.get(a.Key) - cardOrder.get(b.Key); });
+                    syncCards($('us-streams'), cards, ordered, function (t) { return t.Key; }, createStream, updateStream);
                 }
 
                 // d is null when there is nothing to report (plugin off or no data): the section is hidden then.
@@ -1440,6 +1573,8 @@
                 // Note below the diagram, or its replacement (loading, no data, plugin off).
                 function setState(text) {
                     var st = $('us-state');
+                    // Hiding would drop the focus it got when the last card went.
+                    if (!text && document.activeElement === st) { $('us-status-title').focus({ preventScroll: true }); }
                     st.hidden = !text;
                     setText(st, text);
                 }
@@ -1459,9 +1594,9 @@
                     if (Math.abs(moved) >= 1) { window.scrollBy(0, moved); }
                 }
 
-                // ---------- Bandwidth saver and stopping streams ----------
+                // ---------- Bandwidth saver, restarting and stopping streams ----------
 
-                // Switch, note and stop button from a status. The switch is left alone while its request runs.
+                // Switch, note and the buttons for all streams from a status. The switch is left alone while its request runs.
                 function renderSaver(s) {
                     var saver = s.BandwidthSaver;   // left out as long as no configuration is applied
                     var on = !!saver && saver.Enabled;
@@ -1476,20 +1611,21 @@
                     // Already running streams have no limit they could keep.
                     var old = running.filter(function (t) { return t.Reason !== 'AlreadyRunning' && (t.Reason === 'BandwidthSaver') !== on; }).length;
                     var one = old === 1, text = '', kept = '';
+                    var restartHint = s.Enabled !== false && s.Active !== false ? ' Restart applies the new limit at once.' : '';
                     if (on && (s.Enabled === false || s.Active === false)) {
                         text = 'Bandwidth saver is on but has no effect: the plugin is not active.';
                     } else if (on) {
                         text = 'Bandwidth saver is on. New streams: ' + mbps(saver.StreamLimitMbps) + ' each. Downloads: ' + mbps(saver.DownloadPoolMbps) + ' in total.';
                         if (old) {
                             kept = old + (one ? ' running stream keeps its limit until it is' : ' running streams keep their limit until they are')
-                                + ' started again. Seeking or changing tracks keeps it too.';
+                                + ' started again. Seeking or changing tracks keeps it too.' + restartHint;
                         }
                         var free = running.filter(function (t) { return t.Reason === 'AlreadyRunning'; }).length;
                         if (free) {
                             kept += (kept ? ' ' : '') + free + ' already running ' + (free === 1 ? 'stream' : 'streams') + ' not limited by the plugin.';
                         }
                     } else if (old) {
-                        text = old + (one ? ' stream keeps the bandwidth saver limit until it is' : ' streams keep the bandwidth saver limit until they are') + ' started again.';
+                        text = old + (one ? ' stream keeps the bandwidth saver limit until it is' : ' streams keep the bandwidth saver limit until they are') + ' started again.' + restartHint;
                     }
                     var hint = saver && !on ? 'Limits new streams to ' + mbps(saver.StreamLimitMbps) + ' each and downloads to ' + mbps(saver.DownloadPoolMbps) + ' in total.' : '';
                     setText($('us-saver-hint'), hint);
@@ -1500,20 +1636,37 @@
                     $('us-saver-note').hidden = !text;
                     $('us-saver-note').classList.toggle('us-is-on', on);
 
-                    var stop = $('us-stop');
+                    renderActionButtons(s);
+                    if ($('us-action-dialog').open) { renderDialog(s); }
+                }
+
+                function renderActionButtons(s) {
                     var readable = Array.isArray(s.RemoteStreams);
-                    setText($('us-stop-unread'), readable ? '' : UNREADABLE);
-                    $('us-stop-unread').hidden = readable;
-                    var unavailable = !stopping && !(readable && s.RemoteStreams.length);
-                    // A disabled button would lose the focus.
-                    if (unavailable && document.activeElement === stop) { focusBesideStop(); }
-                    stop.disabled = unavailable;
-                    if ($('us-stop-dialog').open) { renderStopList(s.RemoteStreams); }
+                    var remote = readable ? s.RemoteStreams : [];
+                    setText($('us-action-unread'), readable ? '' : UNREADABLE);
+                    $('us-action-unread').hidden = readable;
+
+                    var blocked = remote.filter(function (t) { return t.RestartBlocked; });
+                    var note = '';
+                    if (remote.length && blocked.length === remote.length && !allBusy.restart) {
+                        var same = blocked.every(function (t) { return t.RestartBlocked === blocked[0].RestartBlocked; });
+                        note = same ? 'No stream can be restarted. ' + blockText(blocked[0].RestartBlocked)[1] : 'None of the active streams can be restarted right now.';
+                    }
+                    setText($('us-restart-note'), note);
+                    $('us-restart-note').hidden = !note;
+
+                    [['restart', remote.length - blocked.length], ['stop', remote.length]].forEach(function (b) {
+                        var button = $('us-' + b[0]);
+                        var unavailable = !allBusy[b[0]] && !b[1];
+                        // A disabled button would lose the focus.
+                        if (unavailable && document.activeElement === button) { focusBesideActions(); }
+                        button.disabled = unavailable;
+                    });
                 }
 
                 // Never to the switch: the focus moves without the user, and a Space press would switch server-wide.
-                function focusBesideStop() {
-                    ($('us-stop-result').textContent ? $('us-stop-result') : $('us-saver-section')).focus({ preventScroll: true });
+                function focusBesideActions() {
+                    ($('us-action-result').textContent ? $('us-action-result') : $('us-saver-section')).focus({ preventScroll: true });
                 }
 
                 // What a failed or unfinished action left on the page, checked against a new status of the server.
@@ -1523,9 +1676,9 @@
                         setText($('us-saver-error'), '');
                     }
                     if (!unsettled || !Array.isArray(s.RemoteStreams)) { return; }
-                    var owners = unsettled.owners;
-                    if (s.RemoteStreams.some(function (t) { return !owners || owners.indexOf(streamOwner(t)) >= 0; })) { return; }
-                    setStopResult(unsettled.done);
+                    var keys = unsettled.keys;
+                    if (s.RemoteStreams.some(function (t) { return !keys || keys.indexOf(t.Key) >= 0; })) { return; }
+                    setResult(unsettled.done, unsettled.cls);
                     unsettled = null;
                 }
 
@@ -1553,74 +1706,246 @@
                     });
                 }
 
-                // null/left out = the server could not read the sessions.
-                function renderStopList(streams) {
-                    var items = Array.isArray(streams) ? streams : [];
-                    var list = $('us-stop-list'), empty = $('us-stop-empty'), confirm = $('us-stop-confirm');
+                function streamEntry(t, reason) {
+                    var tp = titleParts(t), li = make('li');
+                    li.append(make('strong', null, streamOwner(t)), make('span', null, [tp.title || 'Unknown title', tp.sub].filter(Boolean).join(' · ')));
+                    if (reason) { li.append(make('span', 'us-muted', reason)); }
+                    return li;
+                }
+
+                // The dialog from a status: the streams concerned and, for a restart, those left out.
+                function renderDialog(s) {
+                    var restart = asked.kind === 'restart', single = !!asked.key;
+                    var items = [], skipped = [], empty = '';
+                    if (single) {
+                        var t = (s.Streams || []).filter(function (x) { return x.Key === asked.key && x.ItemId === asked.itemId; })[0];
+                        var action = actions.get(asked.key);
+                        var restarting = !!action && action.busy && action.kind === 'restart';
+                        if (!t) { empty = ENDED; }
+                        else if (!t.Playing && !(restarting && !restart)) { empty = NOT_PLAYING; }
+                        else if (restart && t.RestartBlocked) { skipped = [t]; }
+                        else { items = [t]; }
+                    } else if (!Array.isArray(s.RemoteStreams)) {
+                        empty = UNREADABLE;   // null/left out = the server could not read the sessions
+                    } else {
+                        items = s.RemoteStreams.filter(function (x) { return !restart || !x.RestartBlocked; });
+                        skipped = s.RemoteStreams.filter(function (x) { return items.indexOf(x) < 0; });
+                        if (!s.RemoteStreams.length) { empty = 'No active remote streams.'; }
+                    }
+
+                    var verb = restart ? 'Restart' : 'Stop';
+                    setText($('us-action-title'), verb + (single ? ' this stream?' : ' active streams?'));
+                    // What the action does, only when there is something to confirm.
+                    var effect = restart ? 'Playback is interrupted for a few seconds and continues at the same position with a new stream limit.' : 'Playback ends on the device.';
+                    setText($('us-action-text'), items.length ? effect : '');
+                    $('us-action-text').hidden = !items.length;
+                    setText($('us-action-local'), single ? '' : 'Local playback is not ' + (restart ? 'restarted.' : 'stopped.'));
+                    $('us-action-local').hidden = single;
+                    var list = $('us-action-list'), confirm = $('us-action-confirm');
+                    list.setAttribute('aria-label', 'Streams to ' + verb.toLowerCase());
                     list.textContent = '';
-                    items.forEach(function (t) {
-                        var tp = titleParts(t), li = make('li');
-                        li.append(make('strong', null, streamOwner(t)), make('span', null, [tp.title || 'Unknown title', tp.sub].filter(Boolean).join(' · ')));
-                        list.appendChild(li);
-                    });
+                    items.forEach(function (x) { list.appendChild(streamEntry(x)); });
                     list.hidden = !items.length;
-                    setText(empty, items.length ? '' : Array.isArray(streams) ? 'No active remote streams.' : UNREADABLE);
-                    empty.hidden = !!items.length;
-                    if (!items.length && document.activeElement === confirm) { $('us-stop-cancel').focus(); }
+                    setText($('us-action-empty'), empty);
+                    $('us-action-skipped-list').textContent = '';
+                    skipped.forEach(function (x) { $('us-action-skipped-list').appendChild(streamEntry(x, blockText(x.RestartBlocked)[1])); });
+                    $('us-action-skipped').hidden = !skipped.length;
+                    // Announces a single stream that became blocked while the dialog is open.
+                    setText($('us-action-reason'), single && skipped.length ? 'Cannot be restarted. ' + blockText(skipped[0].RestartBlocked)[1] : '');
+                    setText(confirm.querySelector('span'), verb + (single ? ' stream' : ' streams'));
+                    confirm.classList.toggle('us-danger', !restart);
+                    confirm.classList.toggle('button-submit', restart);
+                    if (!items.length && document.activeElement === confirm) { $('us-action-cancel').focus(); }
                     confirm.disabled = !items.length;
                 }
 
-                function streamOwner(t) {
-                    return (t.UserName || 'Unknown user') + (t.DeviceName ? ' (' + t.DeviceName + ')' : '');
+                function streamOwner(t, note) {
+                    var extra = [t.DeviceName, typeof note === 'string' ? note : ''].filter(Boolean).join(', ');   // map() passes an index
+                    return (t.UserName || 'Unknown user') + (extra ? ' (' + extra + ')' : '');
                 }
 
-                function setStopResult(text, cls) {
-                    var result = $('us-stop-result');
-                    result.className = 'us-stop-result' + (cls ? ' ' + cls : '');
+                function setResult(text, cls) {
+                    var result = $('us-action-result');
+                    result.className = 'us-action-result' + (cls ? ' ' + cls : '');
                     setText(result, text);
+                }
+
+                function countText(done, total, what) {
+                    return done + ' of ' + total + (total === 1 ? ' stream ' : ' streams ') + what + '.';
                 }
 
                 function stopText(r) {
                     if (!r.Total) { return 'No active remote streams.'; }
-                    var text = r.Stopped + ' of ' + r.Total + (r.Total === 1 ? ' stream' : ' streams') + ' stopped.';
-                    return r.NotConfirmed.length ? text + ' Not confirmed: ' + r.NotConfirmed.map(streamOwner).join(', ') + '.' : text;
+                    var text = countText(r.Stopped, r.Total, 'stopped');
+                    var open = r.NotConfirmed.map(function (t) { return streamOwner(t, t.Reason === 'Restarting' ? 'switching over' : ''); });
+                    return open.length ? text + ' Not confirmed: ' + open.join(', ') + '.' : text;
                 }
 
-                function openStopDialog() {
-                    if (stopping) { return; }
-                    unsettled = null;
-                    setStopResult('');
-                    renderStopList(lastStatus.RemoteStreams);
-                    $('us-stop-dialog').showModal();
-                    loadStatus(false);
+                function restartText(r) {
+                    if (!r.Total && !r.Skipped.length) { return 'No active remote streams.'; }
+                    var parts = [r.Total ? countText(r.Restarted, r.Total, 'restarted') : 'No stream restarted.'];
+                    if (r.NotConfirmed.length) { parts.push('Not confirmed: ' + r.NotConfirmed.map(streamOwner).join(', ') + '.'); }
+                    if (r.Skipped.length) {
+                        parts.push('Skipped: ' + r.Skipped.map(function (t) { return streamOwner(t, blockText(t.Reason)[0]); }).join(', ') + '.');
+                    }
+                    return parts.join(' ');
                 }
 
-                function closeStopDialog() {
-                    if ($('us-stop-dialog').open) { $('us-stop-dialog').close(); }
+                // Without a key the dialog is about all streams.
+                function openAction(what) {
+                    if (!what.key) {
+                        if (allBusy.stop || (what.kind === 'restart' && allBusy.restart)) { return; }
+                        unsettled = null;
+                        setResult('');
+                    }
+                    asked = what;
+                    renderDialog(lastStatus);
+                    $('us-action-dialog').showModal();
+                    loadStatus(!!what.key);
                 }
 
-                function setStopping(on) {
-                    stopping = on;
-                    var b = $('us-stop');
-                    b.setAttribute('aria-disabled', on ? 'true' : 'false');
-                    b.querySelector('span').textContent = on ? 'Stopping…' : 'Stop active streams';
+                function closeDialog() {
+                    if ($('us-action-dialog').open) { $('us-action-dialog').close(); }
                 }
 
-                function stopStreams() {
-                    closeStopDialog();
-                    setStopping(true);
-                    withTimeout(ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('UploadShaper/StopStreams'), dataType: 'json' })).then(function (r) {
-                        if (!r || !Array.isArray(r.NotConfirmed)) { throw { render: true }; }
-                        if (r.NotConfirmed.length) {
-                            unsettled = { owners: r.NotConfirmed.map(streamOwner), done: stopText({ Total: r.Total, Stopped: r.Total, NotConfirmed: [] }) };
+                function confirmAction() {
+                    var what = asked;
+                    closeDialog();
+                    if (what.key) { streamAction(what); } else { allAction(what.kind); }
+                }
+
+                // Closing gives the focus back to the opener, which may be disabled or gone by now. Explicitly, because not every
+                // browser focuses a tapped button.
+                function onDialogClose() {
+                    var opener = asked.opener;
+                    if (!opener.isConnected) { $('us-status-title').focus({ preventScroll: true }); }
+                    else if (opener.disabled) { focusBesideActions(); }
+                    else { opener.focus({ preventScroll: true }); }
+                }
+
+                // POST UploadShaper/{name}; a body only for a single stream.
+                function postAction(name, body) {
+                    var request = { type: 'POST', url: ApiClient.getUrl('UploadShaper/' + name), dataType: 'json' };
+                    if (body) {
+                        request.data = JSON.stringify(body);
+                        request.contentType = 'application/json';
+                    }
+                    var restart = name.indexOf('Restart') === 0;
+                    return withTimeout(ApiClient.ajax(request), restart ? RESTART_TIMEOUT_MS : 0).then(function (r) {
+                        if (!r || !Array.isArray(r.NotConfirmed) || (restart && !Array.isArray(r.Skipped))) { throw { render: true }; }
+                        return r;
+                    });
+                }
+
+                function refreshCard(key) {
+                    var li = cards.get(key);
+                    if (li) { updateActions(li, li._t); }
+                    return !!li;
+                }
+
+                // The card result of a restart that was not confirmed.
+                function notRestarted(reason) {
+                    return { text: NOT_CONFIRMED[reason] || NOT_CONFIRMED.Unknown, cls: 'us-is-warn', ended: reason === 'KeepsPlaying' ? '' : undefined };
+                }
+
+                // How the answer to a single stop or restart reads on its card.
+                function streamOutcome(restart, r) {
+                    if (!restart) {
+                        // It plays nothing right now, so that alone does not tell that it stopped.
+                        if (r.NotConfirmed.length && r.NotConfirmed[0].Reason === 'Restarting') {
+                            return { text: 'The stream was switching over. Check the device.', cls: 'us-is-warn' };
                         }
-                        setStopResult(stopText(r), unsettled ? 'us-is-warn' : '');
+                        return r.NotConfirmed.length
+                            ? { text: 'The app did not confirm the stop. Check the device.', cls: 'us-is-warn', ended: 'Playback has ended.' }
+                            : { text: 'Playback stopped.' };
+                    }
+                    if (r.NotConfirmed.length) { return notRestarted(r.NotConfirmed[0].Reason); }
+                    if (!r.Restarted && r.Skipped.length) { return { text: blockText(r.Skipped[0].Reason)[1], cls: 'us-is-warn' }; }
+                    return { text: 'Restarted with a new stream limit.' };
+                }
+
+                function streamFailure(restart, err) {
+                    var status = err && err.status;
+                    // Stays on the card although it may show another item now.
+                    if (status === 404) { return { text: ENDED, cls: 'us-is-warn', anyItem: true }; }
+                    if (status === 409) {
+                        var refused = function (reason) { return { text: blockText(reason)[1], cls: 'us-is-warn' }; };
+                        return Promise.resolve().then(function () { return err.json(); })
+                            .then(function (body) { return refused(body && body.Reason); }, function () { return refused(); });
+                    }
+                    return {
+                        text: actionFailText(err, 'Could not ' + (restart ? 'restart' : 'stop') + ' the stream', 'whether the stream ' + (restart ? 'restarted' : 'stopped')),
+                        cls: noAnswer(err) ? 'us-is-warn' : 'us-is-error',
+                        ended: restart ? undefined : 'Playback has ended.'
+                    };
+                }
+
+                function streamAction(what) {
+                    var key = what.key, restart = what.kind === 'restart';
+                    // A newer action replaces the entry; the late answer of the older one is dropped.
+                    var action = { kind: what.kind, itemId: what.itemId, busy: true, text: '', cls: '' };
+                    actions.set(key, action);
+                    refreshCard(key);
+                    postAction(restart ? 'RestartStream' : 'StopStream', { Key: key, ItemId: what.itemId }).then(function (r) {
+                        return streamOutcome(restart, r);
                     }).catch(function (err) {
-                        console.error('Upload Shaper: stopping the streams failed', err);
-                        unsettled = { owners: null, done: 'The remote streams have ended.' };
-                        setStopResult(actionFailText(err, 'Could not stop the streams', 'whether the streams stopped'), noAnswer(err) ? 'us-is-warn' : 'us-is-error');
+                        console.error('Upload Shaper: ' + (restart ? 'restarting' : 'stopping') + ' the stream failed', err);
+                        return streamFailure(restart, err);
+                    }).then(function (outcome) {
+                        if (actions.get(key) !== action) { return; }
+                        Object.assign(action, { busy: false, text: outcome.text, cls: outcome.cls, ended: outcome.ended });
+                        if (outcome.anyItem) { action.itemId = null; }
+                        if (!refreshCard(key)) { announce('action|' + key, outcome.text); }
+                        loadStatus(true);
+                    });
+                }
+
+                function setAllBusy(kind, on) {
+                    allBusy[kind] = on;
+                    // No restart while everything is being stopped.
+                    [['restart', 'Restarting…', 'Restart active streams', allBusy.restart || allBusy.stop],
+                        ['stop', 'Stopping…', 'Stop active streams', allBusy.stop]].forEach(function (b) {
+                        var button = $('us-' + b[0]);
+                        button.setAttribute('aria-disabled', b[3] ? 'true' : 'false');
+                        setText(button.querySelector('span'), allBusy[b[0]] ? b[1] : b[2]);
+                    });
+                }
+
+                function allAction(kind) {
+                    var restart = kind === 'restart', seq = ++lastAll;
+                    // The next action: earlier results on the cards are outdated.
+                    actions.forEach(function (action, key) {
+                        if (!action.busy) { actions.delete(key); refreshCard(key); }
+                    });
+                    setAllBusy(kind, true);
+                    postAction(restart ? 'RestartStreams' : 'StopStreams').then(function (r) {
+                        if (seq !== lastAll) { return; }
+                        if (restart) {
+                            // Each card says why; a single action started meanwhile keeps its own, also a finished one.
+                            r.NotConfirmed.forEach(function (t) {
+                                var other = actions.get(t.Key);
+                                if (!t.Key || other) { return; }
+                                actions.set(t.Key, Object.assign({ kind: kind, itemId: t.ItemId, busy: false }, notRestarted(t.Reason)));
+                                refreshCard(t.Key);
+                            });
+                        } else {
+                            // A stream that was switching over is not listed although it may still start: it stays open.
+                            var switching = r.NotConfirmed.filter(function (t) { return t.Reason === 'Restarting'; });
+                            var waiting = r.NotConfirmed.filter(function (t) { return switching.indexOf(t) < 0; });
+                            if (waiting.length) {
+                                unsettled = { keys: waiting.map(function (t) { return t.Key; }), cls: switching.length ? 'us-is-warn' : '',
+                                    done: stopText({ Total: r.Total, Stopped: r.Total - switching.length, NotConfirmed: switching }) };
+                            }
+                        }
+                        setResult(restart ? restartText(r) : stopText(r), r.NotConfirmed.length ? 'us-is-warn' : '');
+                    }).catch(function (err) {
+                        console.error('Upload Shaper: ' + (restart ? 'restarting' : 'stopping') + ' the streams failed', err);
+                        if (seq !== lastAll) { return; }
+                        if (!restart) { unsettled = { keys: null, done: 'The remote streams have ended.' }; }
+                        setResult(actionFailText(err, 'Could not ' + kind + ' the streams', 'whether the streams ' + (restart ? 'restarted' : 'stopped')),
+                            noAnswer(err) ? 'us-is-warn' : 'us-is-error');
                     }).then(function () {
-                        setStopping(false);
+                        setAllBusy(kind, false);
                         loadStatus(false);
                     });
                 }
@@ -1639,18 +1964,19 @@
                     renderDownloads(d);
                     if (!on || !s.Upload) {
                         hideOverview();
-                        syncStreams([]);
                         setSummary('');
                         // Without Upload although active the calculation failed: nothing is known about the streams.
                         var off = s.Enabled === false ? 'The plugin is disabled. New streams and downloads are not limited.'
                             : !on ? 'The plugin is not active, so there is no overview. See the notice above.'
                             : 'The upload use and the streams cannot be shown right now. See the notice above.';
                         setState(off);
+                        syncStreams([]);
                         announce(off + (d ? d.ActiveCount : ''), off + (d ? ' ' + downloadCount(d.ActiveCount) + '.' : ''));
                     } else {
                         var streams = s.Streams || [];
                         var saver = !!s.BandwidthSaver && s.BandwidthSaver.Enabled;
                         renderUpload(s.Upload, d, saver);
+                        setState(streams.length ? '' : 'No active remote streams.');
                         syncStreams(streams);
                         $('us-overview').hidden = false;
                         $('us-streams').hidden = !streams.length;
@@ -1664,7 +1990,6 @@
                         var summary = running + (running === 1 ? ' active stream' : ' active streams')
                             + (saver ? '' : ' · ' + upTo + mbps(available) + ' available for new streams');
                         setSummary(summary);
-                        setState(streams.length ? '' : 'No active remote streams.');
                         var warn = $('us-meas').classList.contains('us-is-warn') ? $('us-meas').textContent : '';
                         var over = $('us-over').textContent;
                         // No numbers and one key for both capacity notes: values near the limit must not cause repeated announcements.
@@ -1842,13 +2167,12 @@
                 });
                 $('us-dl-users-retry').addEventListener('click', loadUsers);
                 $('us-saver').addEventListener('change', switchSaver);
-                $('us-stop').addEventListener('click', openStopDialog);
-                $('us-stop-cancel').addEventListener('click', closeStopDialog);
-                // Closing gives the focus back to the stop button, which cannot take it while disabled.
-                $('us-stop-dialog').addEventListener('close', function () {
-                    if ($('us-stop').disabled) { focusBesideStop(); }
+                ['restart', 'stop'].forEach(function (kind) {
+                    $('us-' + kind).addEventListener('click', function () { openAction({ kind: kind, opener: $('us-' + kind) }); });
                 });
-                $('us-stop-confirm').addEventListener('click', stopStreams);
+                $('us-action-cancel').addEventListener('click', closeDialog);
+                $('us-action-dialog').addEventListener('close', onDialogClose);
+                $('us-action-confirm').addEventListener('click', confirmAction);
                 $('us-refresh').addEventListener('click', function () {
                     if ($('us-refresh').getAttribute('aria-disabled') !== 'true') { loadStatus(false); }
                 });
@@ -1864,7 +2188,7 @@
                 function onHide() {
                     shown = false;
                     stopPolling();
-                    closeStopDialog();
+                    closeDialog();
                 }
                 function onVisibility() {
                     if (!page.isConnected) { document.removeEventListener('visibilitychange', onVisibility); return; }

@@ -25,7 +25,7 @@ public class UploadShaperController : ControllerBase
     private readonly IUserManager _users;
     private readonly IStatusLookup _lookup;
     private readonly DownloadThrottle _throttle;
-    private readonly StreamStopper _stopper;
+    private readonly StreamControl _streams;
     private readonly ILogger<UploadShaperController> _logger;
 
     public UploadShaperController(
@@ -34,7 +34,7 @@ public class UploadShaperController : ControllerBase
         IUserManager users,
         IStatusLookup lookup,
         DownloadThrottle throttle,
-        StreamStopper stopper,
+        StreamControl streams,
         ILogger<UploadShaperController> logger)
     {
         _reservations = reservations;
@@ -42,7 +42,7 @@ public class UploadShaperController : ControllerBase
         _users = users;
         _lookup = lookup;
         _throttle = throttle;
-        _stopper = stopper;
+        _streams = streams;
         _logger = logger;
     }
 
@@ -61,7 +61,7 @@ public class UploadShaperController : ControllerBase
             _lookup.GetPlayback(),
             DateTimeOffset.UtcNow,
             _throttle.Status(),
-            _stopper.RemoteStreams());
+            _streams.RemoteStreams());
 
     /// <summary>Switches the bandwidth saver. Stored and applied at once, the other settings stay as they are.</summary>
     [HttpPut("BandwidthSaver")]
@@ -88,11 +88,74 @@ public class UploadShaperController : ControllerBase
     public async Task<ActionResult<StopStreamsResponse>> StopStreams()
     {
         var admin = AdminName();
-        var result = await _stopper.StopAsync(User.JellyfinUserId() ?? Guid.Empty).ConfigureAwait(false);
+        var result = await _streams.StopAsync(AdminId()).ConfigureAwait(false);
         _logger.LogInformation(
             "Upload Shaper: Stop of active streams by {Admin}: {Stopped} of {Total} stopped, not confirmed: {NotConfirmed}",
-            admin, result.Stopped, result.Total,
-            result.NotConfirmed.Count == 0 ? "none" : string.Join(", ", result.NotConfirmed.Select(s => $"{s.UserName} ({s.DeviceName})")));
+            admin, result.Stopped, result.Total, LogList(result.NotConfirmed));
+        return result;
+    }
+
+    /// <summary>Restarts all remote streams that can be restarted and tells which of them confirmed it.</summary>
+    [HttpPost("RestartStreams")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RestartStreamsResponse>> RestartStreams()
+    {
+        var admin = AdminName();
+        var result = await _streams.RestartAsync(AdminId()).ConfigureAwait(false);
+        _logger.LogInformation(
+            "Upload Shaper: Restart of active streams by {Admin}: {Restarted} of {Total} restarted, not confirmed: {NotConfirmed}, skipped: {Skipped}",
+            admin, result.Restarted, result.Total, LogList(result.NotConfirmed), LogList(result.Skipped));
+        return result;
+    }
+
+    /// <summary>Stops one remote stream, if its session still plays the item.</summary>
+    [HttpPost("StopStream")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<StopStreamsResponse>> StopStream([FromBody] StreamActionRequest? request)
+    {
+        if (!TryRead(request, out var key, out var itemId))
+        {
+            return BadRequest();
+        }
+
+        var admin = AdminName();
+        if (await _streams.StopAsync(AdminId(), key, itemId).ConfigureAwait(false) is not var (stream, result))
+        {
+            return NotPlaying("Stop", key, itemId, admin);
+        }
+
+        LogStream("Stop", stream, admin, result.NotConfirmed.Count == 0 ? "stopped" : "not confirmed");
+        return result;
+    }
+
+    /// <summary>Restarts one remote stream, if its session still plays the item and can be restarted.</summary>
+    [HttpPost("RestartStream")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<RestartStreamsResponse>> RestartStream([FromBody] StreamActionRequest? request)
+    {
+        if (!TryRead(request, out var key, out var itemId))
+        {
+            return BadRequest();
+        }
+
+        var admin = AdminName();
+        if (await _streams.RestartAsync(AdminId(), key, itemId).ConfigureAwait(false) is not var (stream, result))
+        {
+            return NotPlaying("Restart", key, itemId, admin);
+        }
+
+        if (result.Total == 0 && result.Skipped is [{ Reason: { } blocked }, ..])
+        {
+            LogStream("Restart", stream, admin, $"refused ({blocked})");
+            return Conflict(new RestartRefusedDto(blocked));
+        }
+
+        LogStream("Restart", stream, admin, result.NotConfirmed is [var failed, ..] ? $"not confirmed ({failed.Reason})" : "restarted");
         return result;
     }
 
@@ -139,7 +202,7 @@ public class UploadShaperController : ControllerBase
         }
 
         var streams = (snapshot?.Reservations ?? Array.Empty<ReservationInfo>())
-            .Select(t => ToDto(t, itemDetails(t.ItemId), sessions, now))
+            .Select(t => ToDto(t, itemDetails(t.ItemId), sessions, remoteStreams, now))
             .ToList();
         var upload = snapshot is null
             ? null
@@ -159,6 +222,35 @@ public class UploadShaperController : ControllerBase
             remoteStreams,
             reservations.ReleasePausedAfterMinutes);
     }
+
+    private static bool TryRead(StreamActionRequest? request, out SessionKey key, out Guid itemId)
+    {
+        itemId = Guid.Empty;
+        return SessionKey.TryParse(request?.Key, out key) && Guid.TryParse(request?.ItemId, out itemId);
+    }
+
+    private static string LogList(IReadOnlyList<RemoteStreamDto> streams) =>
+        streams.Count == 0
+            ? "none"
+            : string.Join(", ", streams.Select(s => s.Reason is null ? $"{s.UserName} ({s.DeviceName})" : $"{s.UserName} ({s.DeviceName}, {s.Reason})"));
+
+    private void LogStream(string action, RemoteStreamDto stream, string admin, string result) =>
+        _logger.LogInformation(
+            "Upload Shaper: {Action} of {User} ({Device}), {Title} by {Admin}: {Result}",
+            action, stream.UserName, stream.DeviceName,
+            stream.SeriesName is null ? stream.ItemName : $"{stream.SeriesName} - {stream.ItemName}",
+            admin, result);
+
+    // The device id is free text from the request, so only the ids are logged.
+    private NotFoundResult NotPlaying(string action, SessionKey key, Guid itemId, string admin)
+    {
+        _logger.LogInformation(
+            "Upload Shaper: {Action} of user {UserId}, item {ItemId} by {Admin}: not playing",
+            action, key.UserId.ToString("N"), itemId.ToString("N"), admin);
+        return NotFound();
+    }
+
+    private Guid AdminId() => User.JellyfinUserId() ?? Guid.Empty;
 
     // An API key has no user; Jellyfin's user lookup rejects the empty id.
     private string AdminName() =>
@@ -240,17 +332,25 @@ public class UploadShaperController : ControllerBase
                 windowSeconds));
     }
 
-    private static StreamDto ToDto(ReservationInfo t, ItemDetails? details, IReadOnlyList<PlaybackSession> sessions, DateTimeOffset now)
+    private static StreamDto ToDto(
+        ReservationInfo t,
+        ItemDetails? details,
+        IReadOnlyList<PlaybackSession> sessions,
+        IReadOnlyList<RemoteStreamDto>? remoteStreams,
+        DateTimeOffset now)
     {
         var session = sessions.FirstOrDefault(s =>
             s.UserId == t.Session.UserId
             && string.Equals(s.DeviceId, t.Session.DeviceId, StringComparison.Ordinal)
             && s.ItemId == t.ItemId);
         var image = details is { ImageItemId: not null, ImageTag: not null } ? details : null;
+        var key = t.Session.ToString();
+        var itemId = t.ItemId.ToString("N");
+        var remote = remoteStreams?.FirstOrDefault(r => r.Key == key && r.ItemId == itemId);
 
         return new StreamDto(
-            $"{t.Session.UserId:N}|{t.Session.DeviceId}",
-            t.ItemId.ToString("N"),
+            key,
+            itemId,
             details?.SeriesName,
             details?.Season,
             details?.Episode,
@@ -273,7 +373,9 @@ public class UploadShaperController : ControllerBase
                 : null,
             t.State is ReservationState.Active or ReservationState.Inactive && t.PausedFor is { } pausedFor
                 ? (int)pausedFor.TotalSeconds
-                : null);
+                : null,
+            remote is not null,
+            remote?.RestartBlocked);
     }
 
     /// <summary>Highest configured stream limit from the raw values; 0 = unknown.</summary>

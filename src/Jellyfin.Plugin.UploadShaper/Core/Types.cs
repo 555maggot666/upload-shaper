@@ -1,6 +1,24 @@
 namespace Jellyfin.Plugin.UploadShaper.Core;
 
-public readonly record struct SessionKey(Guid UserId, string DeviceId);
+public readonly record struct SessionKey(Guid UserId, string DeviceId)
+{
+    /// <returns>"{user id}|{device id}", see <see cref="TryParse"/>.</returns>
+    public override string ToString() => $"{UserId:N}|{DeviceId}";
+
+    /// <summary>Reads <see cref="ToString"/>. Splits at the first "|" only, as a device id may contain it.</summary>
+    public static bool TryParse(string? text, out SessionKey key)
+    {
+        var parts = text?.Split('|', 2);
+        if (parts is [var user, { Length: > 0 } device] && Guid.TryParse(user, out var userId))
+        {
+            key = new SessionKey(userId, device);
+            return true;
+        }
+
+        key = default;
+        return false;
+    }
+}
 
 /// <param name="LimitsBps">Stream limits, descending and distinct; never empty.</param>
 /// <param name="AveragingWindow">Streams younger than this count as possibly not yet measured.</param>

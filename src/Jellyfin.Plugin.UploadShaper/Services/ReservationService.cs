@@ -145,8 +145,8 @@ public sealed class ReservationService
     }
 
     /// <summary>See <see cref="ReservationAllocator.Confirm"/>.</summary>
-    public void Confirm(SessionKey session, Guid? itemId, DateTimeOffset? pausedSince = null, string? playSessionId = null) =>
-        _allocator?.Confirm(session, itemId, _clock(), pausedSince, playSessionId);
+    public void Confirm(SessionKey session, Guid? itemId, DateTimeOffset? pausedSince = null, string? playSessionId = null, bool started = false) =>
+        _allocator?.Confirm(session, itemId, _clock(), pausedSince, playSessionId, started);
 
     /// <summary>See <see cref="ReservationAllocator.BeginRelease"/>.</summary>
     public void BeginRelease(SessionKey session, Guid? itemId, bool lost = false, string? playSessionId = null) =>
@@ -188,6 +188,19 @@ public sealed class ReservationService
 
     /// <summary>See <see cref="ReservationAllocator.RequestStop"/>; call before the stop command is sent.</summary>
     public void RequestStop(SessionKey session) => _allocator?.RequestStop(session, _clock());
+
+    /// <summary>
+    /// See <see cref="ReservationAllocator.BeginRestart"/>; call before the play command is sent, and only while
+    /// <see cref="Active"/>.
+    /// </summary>
+    public PendingRestart? BeginRestart(SessionKey session, Guid itemId) => _allocator?.BeginRestart(session, itemId);
+
+    /// <summary>See <see cref="ReservationAllocator.EndRestart"/>.</summary>
+    // A restart can only come from the allocator, which is never dropped once it exists.
+    public RestartResult EndRestart(PendingRestart restart, bool sendFailed = false) => _allocator!.EndRestart(restart, sendFailed);
+
+    /// <summary>See <see cref="ReservationAllocator.IsRestarting"/>.</summary>
+    public bool IsRestarting(SessionKey session) => _allocator?.IsRestarting(session) ?? false;
 
     /// <summary>
     /// Reconciles the reservations with the playing sessions (see <see cref="ReservationAllocator.Reconcile"/>) and takes over those

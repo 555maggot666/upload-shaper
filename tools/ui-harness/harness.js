@@ -9,6 +9,7 @@
     'no-cover', 'unknown-bitrate', 'states', 'loading', 'warnings', 'error', 'invalid', 'inactive', 'disabled',
     'stored-download', 'saver-on', 'saver-off', 'saver-fail', 'saver-settings', 'saver-lost',
     'stop-full', 'stop-partial', 'stop-none', 'stop-unreadable',
+    'cards-actions', 'restart-full', 'restart-partial', 'restart-none', 'restart-blocked',
     'paused-active', 'paused-inactive', 'paused-mixed', 'adopted',
     'showcase', 'showcase-downloads', 'showcase-saver', 'showcase-paused', 'showcase-phone', 'showcase-settings'];
   var params = new URLSearchParams(location.search);
@@ -279,6 +280,34 @@
   } else if (scenario.indexOf('stop-') === 0) {
     model.unreadable = scenario === 'stop-unreadable';
     model.Streams = [dune(), severance({ DeviceName: 'Living Room TV' }), arrival()];
+  } else if (scenario === 'cards-actions') {
+    // Long texts and every state of the card buttons: each reason, waiting, grace period, inactive, bandwidth saver.
+    model.saver = true; model.measured = 29;
+    var who = function (make, name, o) { return make(Object.assign({ UserName: name }, o)); };
+    model.Streams = [
+      longOne(),
+      severance(Object.assign({ Block: 'ClientTooOld' }, EXPANSE)),
+      arrival({ PausedForSeconds: 180 }),
+      who(andor, 'maria', { Block: 'NoRemoteControl' }),
+      who(arrival, 'jonas', Object.assign({ DeviceName: 'Kitchen display', Block: 'NotSupportedMedia' }, OPPENHEIMER)),
+      who(dune, 'sofia', { DeviceName: 'Bedroom projector', Block: 'PositionUnknown' }),
+      who(arrival, 'mia', Object.assign({ DeviceName: 'Surface', Block: 'Busy' }, INCEPTION)),
+      who(dune, 'nina', { DeviceName: TV, State: 'Pending', age: 6, Playback: null }),
+      who(severance, 'paul', { ReleasingInSeconds: 25 }),
+      longOne({ DeviceName: 'Office PC', State: 'Inactive', PausedForSeconds: 1500, age: 2400 })
+    ];
+  } else if (scenario === 'restart-full') {
+    model.saver = true;
+    model.Streams = [dune(), severance({ DeviceName: 'Living Room TV' }), arrival()];
+  } else if (scenario === 'restart-partial') {
+    // Saver on: restarted streams show the new limit; anna's app ignores the command, tom is paused.
+    model.saver = true; model.measured = 25;
+    model.Streams = [dune(), severance({ DeviceName: 'Living Room TV' }), andor(), arrival({ PausedForSeconds: 180 })];
+  } else if (scenario === 'restart-none') {
+    model.saver = true; model.measured = 25;
+    model.Streams = [dune(), severance({ DeviceName: 'Living Room TV' }), andor()];
+  } else if (scenario === 'restart-blocked') {
+    model.Streams = [severance({ Block: 'ClientTooOld' }), arrival({ PausedForSeconds: 180 })];
   } else if (scenario === 'paused-active') {
     model.Streams = [dune({ PausedForSeconds: 180 }), severance()]; model.measured = 7;
   } else if (scenario === 'paused-inactive') {
@@ -341,17 +370,78 @@
       DownloadPoolMbps: config.BandwidthSaverDownloadMbps != null ? config.BandwidthSaverDownloadMbps : Math.min(3, cap)
     };
   }
-  // Remote sessions that can be stopped, paused ones included; streams in their grace period play nothing.
-  function playing() { return model.Streams.filter(function (t) { return t.State === 'Active' || t.State === 'Inactive'; }); }
-  function remoteStream(t) {
-    return { UserName: t.UserName, DeviceName: t.DeviceName, SeriesName: t.SeriesName, SeasonNumber: t.SeasonNumber, EpisodeNumber: t.EpisodeNumber, ItemName: t.ItemName };
+  // Remote sessions that play, paused ones included; streams waiting for playback or in their grace period play nothing.
+  function isPlaying(t) { return t.State === 'Active' || t.State === 'Inactive'; }
+  function playing() { return model.Streams.filter(isPlaying); }
+  // Why a playing stream cannot be restarted; "Block" of a stream stands for what the server reads from its session.
+  function restartBlocked(t) {
+    return !model.Active ? 'PluginInactive' : t.Block || (t.PausedForSeconds !== null ? 'Paused' : undefined);
   }
-  // 'stop-partial' keeps anna playing, 'stop-none' everybody.
-  function stopStreams() {
-    var targets = playing();
-    var kept = targets.filter(function (t) { return scenario === 'stop-none' || (scenario === 'stop-partial' && t.UserName === 'anna'); });
+  function remoteStream(t, extra) {
+    return Object.assign({ UserName: t.UserName, DeviceName: t.DeviceName, SeriesName: t.SeriesName, SeasonNumber: t.SeasonNumber,
+      EpisodeNumber: t.EpisodeNumber, ItemName: t.ItemName, Key: t.Key, ItemId: t.ItemId }, extra);
+  }
+  function statusStream(t) {
+    var s = Object.assign({ Playing: isPlaying(t) }, t);
+    if (s.Playing) { s.RestartBlocked = restartBlocked(t); }
+    delete s.Block;
+    return s;
+  }
+  // 'stop-partial' keeps anna playing, 'stop-none' everybody. window.__switching = user name: that app is switching over to a
+  // restarted playback, so it plays nothing and is not confirmed.
+  function stopStreams(targets) {
+    var kept = targets.filter(function (t) {
+      return t.UserName === window.__switching || scenario === 'stop-none' || (scenario === 'stop-partial' && t.UserName === 'anna');
+    });
     model.Streams = model.Streams.filter(function (t) { return targets.indexOf(t) < 0 || kept.indexOf(t) >= 0; });
-    return { Total: targets.length, Stopped: targets.length - kept.length, NotConfirmed: kept.map(remoteStream) };
+    var notConfirmed = kept.map(function (t) {
+      if (t.UserName !== window.__switching) { return remoteStream(t); }
+      t.State = 'Pending';
+      return remoteStream(t, { Reason: 'Restarting' });
+    });
+    return { Total: targets.length, Stopped: targets.length - kept.length, NotConfirmed: notConfirmed };
+  }
+  // 'restart-partial' leaves anna playing, 'restart-none' everybody; window.__notConfirmed = reason does so for any scenario.
+  // A restarted stream is new: it moves to the end of the server's list, with the limit of the bandwidth saver while that is on.
+  function restartStreams(targets) {
+    var told = [], skipped = [], notConfirmed = [];
+    targets.forEach(function (t) {
+      var block = restartBlocked(t);
+      if (block) { skipped.push(remoteStream(t, { Reason: block })); return; }
+      told.push(t);
+      var reason = window.__notConfirmed
+        || (scenario === 'restart-none' || (scenario === 'restart-partial' && t.UserName === 'anna') ? 'KeepsPlaying' : '');
+      if (reason) { notConfirmed.push(remoteStream(t, { Reason: reason })); return; }
+      t.SinceUtc = new Date().toISOString();
+      if (model.saver) {
+        Object.assign(t, SAVING);
+        t.ReservedMbps = Math.min(t.SourceMbps === null ? t.LimitMbps : t.SourceMbps, t.LimitMbps);
+      }
+      model.Streams.splice(model.Streams.indexOf(t), 1);
+      model.Streams.push(t);
+    });
+    return { Total: told.length, Restarted: told.length - notConfirmed.length, NotConfirmed: notConfirmed, Skipped: skipped };
+  }
+  // The four actions; a single one answers 400, 404 and 409 like the server. window.__actionFail = 500 or 'none' (no answer)
+  // lets them fail. With window.__actionHold the answer waits until window.__release() is called.
+  var held = [];
+  window.__release = function () { held.splice(0).forEach(function (send) { send(); }); };
+  function reply(value, ms) {
+    if (!window.__actionHold) { return delay(value, false, ms); }
+    return new Promise(function (res) { held.push(function () { res(JSON.parse(JSON.stringify(value))); }); });
+  }
+  function action(name, request) {
+    if (window.__actionFail) { return delay(window.__actionFail === 500 ? { status: 500 } : {}, true); }
+    var restart = name.indexOf('Restart') === 0;
+    var ms = window.__actionDelay || (restart ? 2000 : 1500);
+    var answer = restart ? restartStreams : stopStreams;
+    if (/Streams$/.test(name)) { return reply(answer(playing()), ms); }
+    var body = JSON.parse(request.data || 'null');
+    if (!body || !body.Key || !body.ItemId || request.contentType !== 'application/json') { return refuse(400); }
+    var targets = playing().filter(function (t) { return t.Key === body.Key && t.ItemId === body.ItemId; });
+    if (!targets.length) { return refuse(404); }
+    if (restart && restartBlocked(targets[0])) { return refuse(409, { Reason: restartBlocked(targets[0]) }); }
+    return reply(answer(targets), ms);
   }
 
   // Same formulas as on the server (UploadUsage and the status mapping); ended streams are not modelled.
@@ -408,9 +498,9 @@
         AvailableMbps: round(Math.max(0, rest - (limited && shared.length ? min : 0))),
         Measurement: { State: model.state, AverageMbps: measured, LatestMbps: measured, AgeSeconds: model.age, WindowSeconds: windowS }
       } : null,
-      HighestLimitMbps: Math.max.apply(null, config.LimitsMbps), Streams: model.failed ? [] : model.Streams, Warnings: model.Warnings,
+      HighestLimitMbps: Math.max.apply(null, config.LimitsMbps), Streams: model.failed ? [] : model.Streams.map(statusStream), Warnings: model.Warnings,
       ReleasePausedAfterMinutes: config.ReleasePausedAfterMinutes,
-      BandwidthSaver: saver, RemoteStreams: model.unreadable ? undefined : playing().map(remoteStream),
+      BandwidthSaver: saver, RemoteStreams: model.unreadable ? undefined : playing().map(function (t) { return remoteStream(t, { RestartBlocked: restartBlocked(t) }); }),
       // Jellyfin leaves null values out.
       Downloads: model.Active ? {
         ActiveCount: open.length, RateMbps: round(rate), BudgetMbps: calculated ? round(budget) : undefined, TargetMbps: calculated ? round(target) : undefined,
@@ -441,15 +531,21 @@
   var delay = function (v, fail, ms) {
     return new Promise(function (res, rej) { setTimeout(function () { fail ? rej(v) : res(JSON.parse(JSON.stringify(v))); }, ms || 150); });
   };
+  // Like ApiClient.ajax, which rejects with the Response.
+  var refuse = function (status, body) {
+    return new Promise(function (res, rej) {
+      setTimeout(function () { rej({ status: status, json: function () { return Promise.resolve(body); } }); }, 150);
+    });
+  };
   window.__saves = [];
   window.__statusCalls = 0;
   window.__requests = [];
   window.ApiClient = {
     getUrl: function (p, query) { return '/' + p + (query ? '?' + new URLSearchParams(query) : ''); },
-    // The switch and "stop active streams".
+    // The switch and the stop and restart actions.
     ajax: function (request) {
       var call = request.type + ' ' + request.url;
-      window.__requests.push(call);
+      window.__requests.push(request.data ? call + ' ' + request.data : call);
       if (call.indexOf('PUT /UploadShaper/BandwidthSaver?enabled=') === 0) {
         if (scenario === 'saver-fail') { return delay({ status: 500 }, true, 600); }
         model.saver = /enabled=true$/.test(call);
@@ -457,8 +553,9 @@
         if (scenario === 'saver-lost') { return delay({}, true, 600); }
         return delay(saverDto(), false, 600);
       }
-      if (call === 'POST /UploadShaper/StopStreams') { return delay(stopStreams(), false, 1500); }
-      return delay({ status: 404 }, true);
+      var name = /^POST \/UploadShaper\/((?:Stop|Restart)Streams?)$/.exec(call);
+      if (name) { return action(name[1], request); }
+      return refuse(404);
     },
     getPluginConfiguration: function () { return delay(config); },
     updatePluginConfiguration: function (id, cfg) {

@@ -43,7 +43,10 @@ node tools/screenshots/node_modules/playwright-core/cli.js install chromium
 npm run images --prefix tools/screenshots
 ```
 
-Regenerate them after every UI change. Details and options are in the
+`npm run check --prefix tools/screenshots` drives the harness at 390x844 and 1440x900 and checks the restart and stop buttons,
+their dialogs and the layout.
+
+Regenerate the images after every UI change. Details and options are in the
 [screenshot tool README](../tools/screenshots/README.md).
 
 ## Links

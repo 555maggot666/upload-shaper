@@ -9,7 +9,7 @@
 | `bandwidth-saver.png` | Bandwidth saver switched on |
 | `stream-states.png` | Limited, paused and inactive streams |
 | `settings.png` | Settings form |
-| `phone.png` | Phone screen (390x844): overview and the first stream, limited by the bandwidth saver |
+| `phone.png` | Phone width (390 px): overview and the first stream with its buttons, limited by the bandwidth saver |
 | `catalog.png` | Plugin catalogue image (1920x1080) |
 | `social-preview.png` | Repository social preview (1280x640) |
 
@@ -40,5 +40,15 @@ heading cut off at an edge, a card without its poster, a font that did not load,
 The text is set in Noto Sans from the pinned `@fontsource/noto-sans` package (Latin, weights 400, 600 and 700), which the
 script loads into the harness page and the banner; other characters fall back to system fonts. Browser and operating system
 can still change single pixels, so regenerate all images on the same machine.
+
+## Page checks
+
+```
+npm run check --prefix tools/screenshots
+```
+
+`check-page.mjs` uses the same setup and server, writes no images and checks the settings page in the harness at 390x844 and
+1440x900: the restart and stop buttons of the cards and of all streams, their dialogs and results, focus, touch target sizes,
+overlapping or overflowing text and console errors.
 
 The posters in the screenshots belong to their rights holders, see the [UI harness README](../ui-harness/README.md).

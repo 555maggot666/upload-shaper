@@ -45,8 +45,17 @@ Scenarios via `?scenario=` (default `several`):
   without effect; "Save" opens the closed settings section at the field), `saver-lost` (switched, but the answer is lost; the
   message disappears with the next status).
 - Stop active streams: `stop-full` (all stop; also for the dialog), `stop-partial` (one is not confirmed), `stop-none` (none is
-  confirmed), `stop-unreadable` (sessions unreadable: button disabled with explanation). The answer takes 1.5 s. `idle` has no
-  remote stream (button disabled); for an empty dialog set `__model.Streams = []` while it is open.
+  confirmed), `stop-unreadable` (sessions unreadable: buttons disabled with explanation). The answer takes 1.5 s. `idle` has no
+  remote stream (buttons disabled); for an empty dialog set `__model.Streams = []` while it is open.
+- Restart streams and the buttons on the cards: `cards-actions` (long texts and every state of the buttons: each reason why a
+  restart is not possible, waiting for playback, grace period, inactive, bandwidth saver), `restart-full` (all restart; a
+  restarted stream gets the saver limit and moves to the end of the server's list; its card keeps its place), `restart-partial` (one is not confirmed, one is skipped as
+  paused), `restart-none` (none is confirmed), `restart-blocked` (none can be restarted: top button disabled with explanation).
+  The answer takes 2 s; `window.__actionDelay` (ms) changes it and that of a stop. `window.__notConfirmed = 'NotReported'`
+  (or another reason) leaves restarts unconfirmed, `window.__switching = 'anna'` answers a stop as for an app that is switching over.
+  `window.__actionFail = 500` or `'none'` lets the actions fail, `window.__actionHold = true` holds answers back until
+  `window.__release()`. A single action gets 404 if `__model` no longer has that playing item and
+  409 if it cannot be restarted: change `__model` while the dialog is open.
 
 `&theme=light` (light background) or `&theme=nobg` (no background, no `--theme-body-background`, white canvas) check light themes.
 With `&auto=1` values change on every request (measured upload, release countdown drops by 10 s, pause time grows by 10 s) to check the 10 s reload
@@ -58,5 +67,5 @@ They are used only as mock content and do not fall under the GPL.
 `window.__model` is the mock server state (change it in the console, then press "Refresh"; e.g. `__model.state = 'NotConfigured'` for unlimited
 downloads without a measurement). The bar segments, budgets and user totals are calculated from it with the same formulas as on the server.
 
-Saving goes to the mock; `window.__saves` holds the sent configurations, `window.__requests` the calls of the switch and the stop button.
+Saving goes to the mock; `window.__saves` holds the sent configurations, `window.__requests` the calls of the switch and of the stop and restart buttons (with their body).
 The `emby-*` elements are only roughly imitated, the real look comes from Jellyfin.

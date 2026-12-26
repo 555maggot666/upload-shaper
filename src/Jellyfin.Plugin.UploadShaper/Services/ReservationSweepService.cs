@@ -112,7 +112,7 @@ public sealed class ReservationSweepService : BackgroundService
                 // The session is current; the start event never says "paused" and arrives late.
                 var paused = e.Session?.PlayState?.IsPaused ?? e.IsPaused;
                 var playSessionId = PlaySessionId(e);
-                _reservations.Confirm(key, e.Item?.Id, PausedSince(paused, e.Session), playSessionId);
+                _reservations.Confirm(key, e.Item?.Id, PausedSince(paused, e.Session), playSessionId, started);
 
                 // What the session plays now counts: a report that arrives after the stop finds nothing to take over.
                 if (e.Session is { } session && Read(session) is { } stream)

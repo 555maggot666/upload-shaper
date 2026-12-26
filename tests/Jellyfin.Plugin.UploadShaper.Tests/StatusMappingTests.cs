@@ -522,9 +522,33 @@ public class StatusMappingTests
     }
 
     [Fact]
+    public void A_card_knows_whether_its_session_plays_and_can_be_restarted()
+    {
+        var service = Service();
+        foreach (var n in new[] { 1, 2, 3 })
+        {
+            service.Acquire(T.Req(n, sourceMbps: 4));
+        }
+
+        RemoteStreamDto Remote(int session, int item, string? blocked) =>
+            new("user", "device", null, null, null, "title", T.Sess(session).ToString(), T.Item(item).ToString("N"), blocked);
+
+        var status = UploadShaperController.BuildStatus(
+            service, 0, Array.Empty<(Guid, string, int?)>(), _ => null, Array.Empty<PlaybackSession>(), _now,
+            remoteStreams: new[] { Remote(1, 1, null), Remote(2, 1, "Paused"), Remote(3, 2, "Paused") });
+
+        var streams = status.Streams.ToDictionary(s => s.UserName, s => (s.Playing, s.RestartBlocked));
+        Assert.Equal((true, (string?)null), streams["user1"]);
+        Assert.Equal((true, "Paused"), streams["user2"]);
+        // The session plays something else.
+        Assert.Equal((false, (string?)null), streams["user3"]);
+        Assert.All(Build(service).Streams, s => Assert.False(s.Playing));
+    }
+
+    [Fact]
     public void Remote_streams_are_passed_on_and_null_stays_null()
     {
-        var streams = new[] { new RemoteStreamDto("Anna", "TV", null, null, null, "Movie") };
+        var streams = new[] { new RemoteStreamDto("Anna", "TV", null, null, null, "Movie", "key", "item") };
         var status = UploadShaperController.BuildStatus(
             Service(), 0, Array.Empty<(Guid, string, int?)>(), _ => null, Array.Empty<PlaybackSession>(), _now, remoteStreams: streams);
 

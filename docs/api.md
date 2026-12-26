@@ -9,6 +9,9 @@ All rates are in Mbps.
 | `GET /UploadShaper/Users` | [Users](#users) |
 | `PUT /UploadShaper/BandwidthSaver` | [Bandwidth saver](#bandwidth-saver) |
 | `POST /UploadShaper/StopStreams` | [Stop streams](#stop-streams) |
+| `POST /UploadShaper/RestartStreams` | [Restart streams](#restart-streams) |
+| `POST /UploadShaper/StopStream` | [One stream](#one-stream) |
+| `POST /UploadShaper/RestartStream` | [One stream](#one-stream) |
 
 ## Authentication
 
@@ -43,7 +46,7 @@ Example, with one episode stream and one download:
       "ImageItemId": "...", "ImageTag": "...", "SourceMbps": 14.2, "Reason": "CappedAtHighest",
       "AvailableAtStartMbps": 27, "Playback": { "Method": "Transcode", "VideoDirect": false, "TargetMbps": 9.5 },
       "UserName": "...", "DeviceName": "...", "ClientName": "...", "ItemName": "...",
-      "LimitMbps": 10, "ReservedMbps": 10, "State": "Active", "SinceUtc": "..."
+      "LimitMbps": 10, "ReservedMbps": 10, "State": "Active", "SinceUtc": "...", "Playing": true
     }
   ],
   "Warnings": [ { "Kind": "Global", "LimitMbps": 4.5 } ],
@@ -65,7 +68,7 @@ Example, with one episode stream and one download:
   "RemoteStreams": [
     {
       "UserName": "...", "DeviceName": "...", "SeriesName": "...", "SeasonNumber": 1, "EpisodeNumber": 3,
-      "ItemName": "..."
+      "ItemName": "...", "Key": "...", "ItemId": "..."
     }
   ],
   "ReleasePausedAfterMinutes": 10
@@ -87,9 +90,12 @@ Example, with one episode stream and one download:
 - `Downloads`: remote direct downloads; left out while the plugin is not active.
 - `BandwidthSaver`: `Enabled` is the switch, `StreamLimitMbps` and `DownloadPoolMbps` are the values in effect while it is on
   (0 = not a number in the configuration). Left out while no configuration has been applied.
-- `RemoteStreams`: the remote sessions that play something, that is what [Stop streams](#stop-streams) would stop. It comes
+- `RemoteStreams`: the remote sessions that play something, that is what [Stop streams](#stop-streams) would stop, apart
+  from sessions that are just switching over to a restarted playback. It comes
   from Jellyfin's sessions, not from `Streams`. Left out if the sessions cannot be read. Each entry has `UserName`,
-  `DeviceName`, `SeriesName`, `SeasonNumber`, `EpisodeNumber` and `ItemName`.
+  `DeviceName`, `SeriesName`, `SeasonNumber`, `EpisodeNumber`, `ItemName`, `Key` (as for [streams](#streams), left out if the
+  session has no device ID), `ItemId` and `RestartBlocked` (a [reason](how-it-works.md#restart-streams), left out if the stream
+  can be restarted).
 - `ReleasePausedAfterMinutes`: the value in effect (an invalid configuration does not change it), 0 = never, also while no valid
   configuration has been applied.
 
@@ -125,6 +131,10 @@ Example, with one episode stream and one download:
 - `PausedForSeconds`: only for a paused `Active` or `Inactive` stream, the length of the current pause.
 - `Playback`: left out unless a matching session with a known play method is running. `Method` is `DirectPlay`, `DirectStream`
   or `Transcode`; `VideoDirect` (video not re-encoded) and `TargetMbps` (target bitrate) are set for transcodes only.
+- `Playing`: a remote session with this `Key` is playing the item, so it can be stopped. `false` also while the sessions cannot
+  be read.
+- `RestartBlocked`: a [reason](how-it-works.md#restart-streams) why the stream cannot be restarted. Left out if it can be, and
+  while `Playing` is `false`.
 
 ### Downloads
 
@@ -185,4 +195,57 @@ most about 5 seconds.
 
 - `Total`: remote streams that were told to stop.
 - `Stopped`: how many of them really stopped.
-- `NotConfirmed`: the others, with the same fields as `RemoteStreams` in the [status](#status).
+- `NotConfirmed`: the others, with the fields of `RemoteStreams` in the [status](#status) without `RestartBlocked`. A session
+  with a pending [restart](#restart-streams) that stops playing is never counted as stopped and carries
+  `"Reason": "Restarting"`: the new playback can still start. One that plays nothing because its app is switching over is
+  sent the command too.
+
+## Restart streams
+
+`POST /UploadShaper/RestartStreams` (no body) [restarts all remote streams](how-it-works.md#restart-streams) that can be
+restarted. It waits up to 15 seconds for the apps.
+
+```json
+{
+  "Total": 2, "Restarted": 1,
+  "NotConfirmed": [ { "UserName": "...", "DeviceName": "...", "ItemName": "...", "Key": "...", "ItemId": "...", "Reason": "KeepsPlaying" } ],
+  "Skipped": [ { "UserName": "...", "DeviceName": "...", "ItemName": "...", "Key": "...", "ItemId": "...", "Reason": "Paused" } ]
+}
+```
+
+- `Total`: remote streams that were told to restart. `Skipped` is not part of it. A stream that ended or changed its item
+  before the command could be sent is in neither.
+- `Restarted`: how many of them confirmed it.
+- `NotConfirmed`: the others, each with a `Reason`:
+
+  | `Reason` | Meaning |
+  |---|---|
+  | `KeepsPlaying` | The app asked for no new limit and the session still shows the item. Its limit is unchanged. |
+  | `NotReported` | A new limit was granted, but the playback was not reported in time. |
+  | `Stopped` | The stream was told to stop while the restart was waiting. |
+  | `SendFailed` | The command could not be sent (see the server log) and the app asked for no new limit. |
+  | `Unknown` | The app asked for no new limit, and the session no longer shows the item or cannot be read. |
+
+- `Skipped`: remote streams that got no command; `Reason` is one of the [restart reasons](how-it-works.md#restart-streams).
+  While the plugin is not active, all of them are skipped with `PluginInactive`.
+
+## One stream
+
+`POST /UploadShaper/StopStream` and `POST /UploadShaper/RestartStream` act on a single stream. The body names it with `Key` and
+`ItemId`, as in the [status](#status):
+
+```bash
+curl -X POST -H "Authorization: MediaBrowser Token=\"$JELLYFIN_API_KEY\"" \
+  -H "Content-Type: application/json" \
+  -d '{ "Key": "<Key>", "ItemId": "<ItemId>" }' \
+  http://localhost:8096/UploadShaper/RestartStream
+```
+
+The answer has the same form as that of [Stop streams](#stop-streams) or [Restart streams](#restart-streams), limited to that
+stream.
+
+- **400**: the body is missing, or `Key` or `ItemId` cannot be read.
+- **404**: no remote session with that key is playing that item (for `StopStream`, nor switching over to it in a waiting
+  restart). No command is sent.
+- **409** (restart only): the stream cannot be restarted. No command is sent; the body names the reason:
+  `{ "Reason": "Paused" }`.

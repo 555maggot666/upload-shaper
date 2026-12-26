@@ -9,16 +9,16 @@ into the `plugins` folder below it.
 
 ## Get the ZIP
 
-Download `upload-shaper_1.0.0.zip` from the [releases page](https://github.com/555maggot666/upload-shaper/releases), or
-[build it yourself](development.md#build-and-test) (`artifacts/upload-shaper_1.0.0.zip`).
+Download `upload-shaper_1.1.0.zip` from the [releases page](https://github.com/555maggot666/upload-shaper/releases), or
+[build it yourself](development.md#build-and-test) (`artifacts/upload-shaper_1.1.0.zip`).
 
 Unpack it on the host that runs Jellyfin:
 
 ```
-python3 -m zipfile -e upload-shaper_1.0.0.zip upload-shaper_1.0.0
+python3 -m zipfile -e upload-shaper_1.1.0.zip upload-shaper_1.1.0
 ```
 
-(`unzip -d upload-shaper_1.0.0 upload-shaper_1.0.0.zip` does the same.) The folder now contains
+(`unzip -d upload-shaper_1.1.0 upload-shaper_1.1.0.zip` does the same.) The folder now contains
 `Jellyfin.Plugin.UploadShaper.dll` and `meta.json`. Then follow the section for your installation.
 
 ## Official Docker image
@@ -27,14 +27,14 @@ The data directory is `/config`. The commands assume a container named `jellyfin
 
 ```
 docker exec jellyfin mkdir -p /config/plugins
-docker cp upload-shaper_1.0.0/. jellyfin:/config/plugins/upload-shaper_1.0.0
+docker cp upload-shaper_1.1.0/. jellyfin:/config/plugins/upload-shaper_1.1.0
 docker restart jellyfin
 ```
 
 If the container runs as another user (`--user` or `user:`), give that user the folder before the restart:
 
 ```
-docker exec -u 0 jellyfin chown -R UID:GID /config/plugins/upload-shaper_1.0.0
+docker exec -u 0 jellyfin chown -R UID:GID /config/plugins/upload-shaper_1.1.0
 ```
 
 Configuration file: `/config/plugins/configurations/Jellyfin.Plugin.UploadShaper.xml`
@@ -45,8 +45,8 @@ The data directory is `/config/data`, and Jellyfin runs as the user `abc` (IDs f
 
 ```
 docker exec jellyfin mkdir -p /config/data/plugins
-docker cp upload-shaper_1.0.0/. jellyfin:/config/data/plugins/upload-shaper_1.0.0
-docker exec jellyfin chown -R abc:abc /config/data/plugins/upload-shaper_1.0.0
+docker cp upload-shaper_1.1.0/. jellyfin:/config/data/plugins/upload-shaper_1.1.0
+docker exec jellyfin chown -R abc:abc /config/data/plugins/upload-shaper_1.1.0
 docker restart jellyfin
 ```
 
@@ -58,8 +58,8 @@ For the Debian and Ubuntu packages the data directory is `/var/lib/jellyfin`, an
 
 ```
 sudo mkdir -p /var/lib/jellyfin/plugins
-sudo cp -r upload-shaper_1.0.0 /var/lib/jellyfin/plugins/
-sudo chown -R jellyfin:jellyfin /var/lib/jellyfin/plugins/upload-shaper_1.0.0
+sudo cp -r upload-shaper_1.1.0 /var/lib/jellyfin/plugins/
+sudo chown -R jellyfin:jellyfin /var/lib/jellyfin/plugins/upload-shaper_1.1.0
 sudo systemctl restart jellyfin
 ```
 
@@ -92,10 +92,10 @@ interrupts running downloads, so update outside peak hours.
 
 ## Uninstall
 
-1. Delete the `upload-shaper_1.0.0` folder in the `plugins` folder of your installation, for example:
+1. Delete the `upload-shaper_1.1.0` folder in the `plugins` folder of your installation, for example:
 
    ```
-   docker exec jellyfin rm -rf /config/data/plugins/upload-shaper_1.0.0
+   docker exec jellyfin rm -rf /config/data/plugins/upload-shaper_1.1.0
    ```
 
 2. Restart Jellyfin.

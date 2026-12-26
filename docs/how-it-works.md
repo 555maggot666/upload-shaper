@@ -1,7 +1,7 @@
 # How it works
 
 Upload Shaper gives every **new** remote stream a stream limit and lets remote direct downloads share one bandwidth budget.
-It never refuses a stream and never changes a running one. All rates are in Mbps (1 Mbps = 1,000,000 bit/s).
+It never refuses a stream and never changes a running one on its own. All rates are in Mbps (1 Mbps = 1,000,000 bit/s).
 
 See also: [Configuration](configuration.md), [Upload measurement](upload-measurement.md), [API](api.md).
 
@@ -11,6 +11,9 @@ Verified on one real server (Jellyfin 12.2): LAN downloads are not throttled; tw
 switching the bandwidth saver on or off acts on running downloads at once and on new streams; "Stop active streams"; a paused
 stream releases its bandwidth after the timeout and reserves it again on resume. Not yet observed on a real server, only
 covered by automated tests: taking over streams that were already running; users with unlimited downloads.
+
+[Restart](#restart-streams) is **not yet verified on a real server**, and neither is stopping a single stream from its card. What
+is said about the behaviour of the apps comes from reading their source code.
 
 ## How a stream limit is chosen
 
@@ -127,7 +130,8 @@ Download budget with no other upload and the defaults (minimum 4, maximum 20):
 
 - **Identity = session + item.** A session is a user on a device. If the same session requests the same item again (seeking,
   switching the audio or subtitle track, restarting playback), the existing limit is **reused**, also during the grace period.
-  An inactive [paused stream](#paused-streams) and a stream with an unknown limit get a new limit instead.
+  An inactive [paused stream](#paused-streams) and a stream with an unknown limit get a new limit instead, and so does a stream
+  that is being [restarted](#restart-streams).
 - **Another item.** If the session requests a different item, the old reservation is freed at once and a new limit is
   calculated.
 - **Waiting for playback.** A new or reused limit waits 120 s (or the grace period, if longer) for playback to start, then it
@@ -148,16 +152,16 @@ plays on, when the plugin is enabled during playback, or with a client that neve
 taken over with its next start or progress report, at the latest by the next reconciliation.
 
 - **Limit:** the previous one if the plugin still knows it (remembered for 1 hour, in memory only), else unknown. The plugin
-  cannot set a limit on a running stream.
+  cannot set a limit on a running stream; it gets one with the next request, for example after a [restart](#restart-streams).
 - **Reserved:** the transcode bitrate, else the source bitrate, else the highest limit, and never more than a known limit. With
   an unknown limit, the reserved bandwidth follows the transcode bitrate.
 - It is not counted a second time as other upload. A paused one follows the [paused stream](#paused-streams) rules.
 - A new `PlaybackInfo` request reuses a known limit. With an unknown limit it calculates a new one.
 - **Never taken over:** LAN clients, anything while the plugin is not active, and a stream that was just stopped. After a stop
   report, the same item is only taken over once the client still reports it 30 s or more later, or at once if the report names
-  a new playback session. After [Stop active streams](#stop-active-streams) the session is not taken over, with any item, until
-  the client reports 30 s or more after the request. A new `PlaybackInfo` request lifts these blocks. The limits the session
-  had before "Stop active streams" are not used again.
+  a new playback session. After a [stop from the page](#stop-active-streams) the session is not taken over, with any item,
+  until the client reports 30 s or more after the request. A new `PlaybackInfo` request lifts these blocks. The limits the
+  session had before that stop are not used again.
 - Each stream that is taken over logs one line.
 
 ## Paused streams
@@ -240,11 +244,53 @@ a page that was loaded earlier cannot turn it back. Switching it off restores th
 
 Running streams keep their limit until they are started again, and the page says how many there are. It also says how many
 [already running streams](#already-running-streams) without a limit are not limited by the plugin. Seeking or changing the
-audio or subtitle track keeps the limit too, and so does a restart of the same item within the grace period, which the plugin
-cannot tell apart from a seek. The same holds the other way round after switching the saver off.
+audio or subtitle track keeps the limit too, and so does starting the same item again on the device within the grace period,
+which the plugin cannot tell apart from a seek. [Restart](#restart-streams) applies the new limit at once. The same holds the
+other way round after switching the saver off.
 
 Both values can be changed under **Bandwidth saver settings**. They must not exceed the upload capacity. The saver has no
 effect while the plugin is disabled or its configuration is invalid. Each change is logged with the name of the administrator.
+
+## Restart streams
+
+A restart gives a running stream a newly calculated limit, for example after switching the [bandwidth saver](#bandwidth-saver).
+The plugin tells the app to play the same item again from the current position, with the same media source and audio and
+subtitle track. The app then sends a new `PlaybackInfo` request, and that one is calculated like a new stream instead of reusing
+the old limit. Playback is interrupted for a few seconds.
+
+**Restart active streams** at the top of the configuration page restarts all remote streams that can be restarted; the dialog
+lists them and, separately, those that are left out. Every stream card has a **Restart** button for that stream alone. Both ask
+for confirmation.
+
+A stream is left out, and gets no command, if the first of these applies:
+
+| Reason (API) | Meaning |
+|---|---|
+| `PluginInactive` | The plugin is disabled or its configuration is invalid. |
+| `NoRemoteControl` | The app cannot be controlled remotely (or reports no device ID). |
+| `NotSupportedMedia` | Not a video, or Live TV. |
+| `Paused` | Paused: playing again would start playback on a device that may be unattended. |
+| `ClientTooOld` | The Jellyfin app for Android TV before 0.20.2, which can close the player or crash. A version that cannot be read is allowed. |
+| `PositionUnknown` | The playback position is unknown; a stream is never restarted from the beginning by accident. |
+| `Busy` | A restart of this session is still waiting for the app. |
+
+A card without a playing session (waiting for playback, grace period) has both buttons unavailable.
+
+A restart counts as **confirmed** only if, after the command, the session requested `PlaybackInfo` for the item again and then
+reported its playback. That a stream is still playing proves nothing, because an app that ignores the command looks exactly like
+that. The plugin waits at most 15 s and answers earlier once everything is confirmed. It does not retry.
+
+- **No new request:** the reservation, limit, pause state and accounting stay as they were. A later seek reuses the limit, and a
+  request that only arrives after the 15 s is an ordinary one.
+- **New request, but no playback reported in time:** the new limit stays reserved and
+  [waits for playback](#stream-lifecycle) like any other. The stream is reported as not confirmed.
+- **Old playback:** its late reports, including its stop, do not touch the new reservation.
+- **Stop during a restart:** a stop wins. A second restart of the same session is refused while the first one waits. An app
+  that has ended the old playback and not yet reported the new one is sent the stop as well, but is not reported as stopped.
+  The command to stop can reach the app before the restarted playback exists; that playback can then still start.
+- **Several streams:** streams that have not asked yet still count with their old reservation when the first one asks, so it can
+  get a lower limit than it would after all of them have restarted.
+- **Local playback** is never restarted. Downloads are not affected.
 
 ## Stop active streams
 
@@ -253,6 +299,8 @@ each of them Jellyfin's stop command. The page then reports how many really stop
 within 5 seconds. A stopped stream that is started again gets a new limit (2.5 Mbps with the bandwidth saver on by default).
 Paused sessions are included, also those of inactive [paused streams](#paused-streams). The button is disabled while there is
 no remote stream, or while the sessions cannot be read (the page says so).
+
+Every stream card also has a **Stop** button for that stream alone, with the same confirmation and check.
 
 - A client without remote control, or one that ignores the command, keeps playing and is reported as not confirmed. The plugin
   does not retry and does not cut the connection. The stream stays reserved, or is [taken over](#already-running-streams) again
@@ -279,7 +327,22 @@ limit, or the server-wide limit while at least one user has no limit of their ow
 
 - The measurement is assumed to report roughly the average of the last 10 seconds. A stream that sends less than it reserved
   makes other upload look smaller while it runs and for up to one averaging window after it ends.
-- Running streams cannot be changed; only new streams get a limit. They can only be [stopped](#stop-active-streams).
+- The limit of a running stream cannot be changed in place. It can only be [restarted](#restart-streams), which interrupts the
+  playback, or [stopped](#stop-active-streams).
+- Restart is not yet verified on a real server.
+- A stop sent while a restart is switching over may reach the app before the new player exists, so the new playback can still
+  start.
+- After a restart the Jellyfin app for Android TV may fall back to the default audio and subtitle track: it only takes over the
+  item and the position.
+- The position after a restart can be off by a few seconds.
+- Apps that ignore the play command (`PlayNow`) keep playing, although they report that they can be controlled remotely. They
+  are reported as not confirmed.
+- A play queue of films may be lost by a restart.
+- Restarting a stream of a SyncPlay group is untested.
+- A seek or track change by the viewer while a restart is waiting cannot be told apart from the restart.
+- An app that sends no play session IDs is only confirmed by its report that playback started.
+- A reverse proxy that cuts requests after less than about 20 s also cuts the answer to a restart; the page then reports no
+  answer.
 - Clients with their own, lower limit stay below it.
 - Direct Play is not throttled: the limit only takes effect through `maxStreamingBitrate` if Jellyfin transcodes because of
   it. The stream is still reserved with min(limit, source bitrate).

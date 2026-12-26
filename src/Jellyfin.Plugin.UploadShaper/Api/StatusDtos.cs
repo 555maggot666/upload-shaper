@@ -30,18 +30,48 @@ public sealed record BandwidthSaverDto(bool Enabled, double StreamLimitMbps, dou
 
 /// <summary>A playing session of a remote client.</summary>
 /// <param name="SeriesName">Episodes only: series name, else null (then <c>ItemName</c> is the title).</param>
+/// <param name="Key">"{UserId:N}|{DeviceId}" as in <see cref="StreamDto"/>; null without a device id.</param>
+/// <param name="ItemId">Item id without dashes.</param>
+/// <param name="RestartBlocked">Only in the status: name of <c>RestartBlock</c>, null = can be restarted.</param>
+/// <param name="Reason">
+/// Only in answers to actions. Restart: for "Skipped" a name of <c>RestartBlock</c>; for "NotConfirmed" "KeepsPlaying",
+/// "NotReported", "Stopped", "SendFailed" or "Unknown". Stop: "Restarting" for a session that was switching over to a
+/// restarted playback, else left out.
+/// </param>
 public sealed record RemoteStreamDto(
     string UserName,
     string DeviceName,
     string? SeriesName,
     int? SeasonNumber,
     int? EpisodeNumber,
-    string? ItemName);
+    string? ItemName,
+    string? Key,
+    string ItemId,
+    string? RestartBlocked = null,
+    string? Reason = null);
 
 /// <param name="Total">Remote streams that were told to stop.</param>
 /// <param name="Stopped">How many of them really stopped.</param>
 /// <param name="NotConfirmed">The others.</param>
 public sealed record StopStreamsResponse(int Total, int Stopped, IReadOnlyList<RemoteStreamDto> NotConfirmed);
+
+/// <param name="Total">Remote streams that were told to restart.</param>
+/// <param name="Restarted">How many of them confirmed it.</param>
+/// <param name="NotConfirmed">The others.</param>
+/// <param name="Skipped">Remote streams that cannot be restarted; they got no command.</param>
+public sealed record RestartStreamsResponse(
+    int Total,
+    int Restarted,
+    IReadOnlyList<RemoteStreamDto> NotConfirmed,
+    IReadOnlyList<RemoteStreamDto> Skipped);
+
+/// <summary>The stream an action is meant for.</summary>
+/// <param name="Key">"{UserId:N}|{DeviceId}".</param>
+/// <param name="ItemId">What it plays, so that an outdated page never acts on something else.</param>
+public sealed record StreamActionRequest(string? Key, string? ItemId);
+
+/// <param name="Reason">Name of <c>RestartBlock</c>.</param>
+public sealed record RestartRefusedDto(string Reason);
 
 /// <param name="StreamsMbps">Reserved by streams.</param>
 /// <param name="OtherMbps">Measured upload that no stream accounts for.</param>
@@ -129,6 +159,8 @@ public sealed record MeasurementDto(string State, double? AverageMbps, double? L
 /// <param name="ReleasingInSeconds">Only for state "Releasing": seconds until the release, else null.</param>
 /// <param name="SinceUtc">When the limit was granted; for "AlreadyRunning" when the stream was noticed.</param>
 /// <param name="PausedForSeconds">Only for "Active" and "Inactive": length of the current pause, else null.</param>
+/// <param name="Playing">A remote session with this key is playing the item, so it can be stopped.</param>
+/// <param name="RestartBlocked">Only while <c>Playing</c>: name of <c>RestartBlock</c>, null = can be restarted.</param>
 public sealed record StreamDto(
     string Key,
     string ItemId,
@@ -150,7 +182,9 @@ public sealed record StreamDto(
     string State,
     DateTimeOffset SinceUtc,
     int? ReleasingInSeconds,
-    int? PausedForSeconds);
+    int? PausedForSeconds,
+    bool Playing,
+    string? RestartBlocked);
 
 /// <param name="Method">"DirectPlay", "DirectStream" or "Transcode".</param>
 /// <param name="VideoDirect">Transcode only: the video is not re-encoded; else null.</param>

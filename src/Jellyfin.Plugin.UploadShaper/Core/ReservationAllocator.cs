@@ -22,6 +22,9 @@ public sealed class ReservationAllocator
     private readonly Dictionary<SessionKey, DateTimeOffset> _stopAll = new();
     // Last stop of any kind: it ended every pause that began before it, also after a new request lifted the block.
     private readonly Dictionary<SessionKey, DateTimeOffset> _lastStop = new();
+    // Exactly the restarts that are not completed yet. A restart changes nothing about the reservation until the client
+    // asks for a new limit, so one that is ignored needs no undo.
+    private readonly Dictionary<SessionKey, PendingRestart> _restarts = new();
     private readonly TimeProvider _time;
     private readonly long _startedAt;
     private AllocatorSettings _settings;
@@ -73,7 +76,8 @@ public sealed class ReservationAllocator
 
     /// <param name="pausedSince">Null = playing, else when the pause began according to the server.</param>
     /// <param name="playSessionId">Remembered to tell a late stop of another play apart; null = unknown.</param>
-    public void Confirm(SessionKey session, Guid? itemId, DateTimeOffset now, DateTimeOffset? pausedSince = null, string? playSessionId = null)
+    /// <param name="started">The report is the start of a playback; this tells a restarted play from the replaced one.</param>
+    public void Confirm(SessionKey session, Guid? itemId, DateTimeOffset now, DateTimeOffset? pausedSince = null, string? playSessionId = null, bool started = false)
     {
         ReservationInfo? resumed = null;
         var released = new List<(ReservationInfo, ReleaseReason)>();
@@ -84,8 +88,19 @@ public sealed class ReservationAllocator
                 // Removed here, so that the stream can be taken over as a new one.
                 Remove(entry, entry.Reason, now, released);
             }
-            else if (entry is not null && (itemId is null || itemId == entry.Info.ItemId))
+            else if (entry is not null && (itemId == entry.Info.ItemId || (itemId is null && !entry.AwaitsNewPlay))
+                && !IsReplacedPlay(entry, playSessionId, started))
             {
+                if (entry.AwaitsNewPlay)
+                {
+                    entry.AwaitsNewPlay = false;
+                    // A restart that has not been requested yet waits for a later play than this one.
+                    if (_restarts.TryGetValue(session, out var restart) && restart.Requested && restart.ItemId == itemId)
+                    {
+                        Finish(restart, RestartResult.Confirmed);
+                    }
+                }
+
                 entry.PlaySessionId = playSessionId ?? entry.PlaySessionId;
                 if (Observe(entry, pausedSince, now))
                 {
@@ -104,7 +119,8 @@ public sealed class ReservationAllocator
 
     /// <summary>
     /// The session stopped the item, or (<paramref name="lost"/>) its connection was lost. A stop of another item or of
-    /// another play of the same item does not touch the reservation.
+    /// another play of the same item does not touch the reservation, and neither does one of a play that a restart
+    /// replaced.
     /// </summary>
     public void BeginRelease(SessionKey session, Guid? itemId, DateTimeOffset now, bool lost = false, string? playSessionId = null)
     {
@@ -118,7 +134,7 @@ public sealed class ReservationAllocator
             }
 
             if (_entries.TryGetValue(session, out var entry) && (itemId is null || itemId == entry.Info.ItemId)
-                && !IsOtherPlay(entry.PlaySessionId, playSessionId))
+                && !IsOtherPlay(entry.PlaySessionId, playSessionId) && (lost || !IsReplacedPlay(entry, playSessionId, started: false)))
             {
                 // A stop ends the pause. A lost session keeps it, and so does an inactive stream until it plays.
                 if (!lost && entry.Info.State != ReservationState.Inactive)
@@ -137,7 +153,8 @@ public sealed class ReservationAllocator
     }
 
     /// <summary>
-    /// The session is told to stop: its reservation is never reused and ends without a grace period once it stops.
+    /// The session is told to stop: its reservation is never reused and ends without a grace period once it stops. A
+    /// pending restart ends as <see cref="RestartResult.Stopped"/>.
     /// </summary>
     public void RequestStop(SessionKey session, DateTimeOffset now)
     {
@@ -153,10 +170,68 @@ public sealed class ReservationAllocator
                 }
             }
 
+            if (_restarts.TryGetValue(session, out var restart))
+            {
+                Finish(restart, RestartResult.Stopped);
+            }
+
             if (_entries.TryGetValue(session, out var entry))
             {
                 entry.StopRequested = true;
+                // The client may only ever stop the replaced play: that has to end the reservation as well.
+                entry.AwaitsNewPlay = false;
+                entry.ReplacedPlay = null;
             }
+        }
+    }
+
+    /// <summary>
+    /// The session is about to be told to play the item again: its next request for it gets a new allocation instead of
+    /// the old limit. Until then nothing changes. Every restart must be ended with <see cref="EndRestart"/>.
+    /// </summary>
+    /// <returns>Null if a restart is already pending for the session.</returns>
+    public PendingRestart? BeginRestart(SessionKey session, Guid itemId)
+    {
+        lock (_lock)
+        {
+            if (_restarts.ContainsKey(session))
+            {
+                return null;
+            }
+
+            // While an earlier restart is not reported, the play it was meant to replace may still be the current one.
+            var old = _entries.TryGetValue(session, out var entry) && entry.Info.ItemId == itemId
+                ? entry.PlaySessionId ?? (entry.AwaitsNewPlay ? entry.ReplacedPlay : null)
+                : null;
+            var restart = new PendingRestart(session, itemId, old);
+            _restarts[session] = restart;
+            return restart;
+        }
+    }
+
+    /// <summary>Gives up waiting for the client. Does nothing to a restart that is already completed.</summary>
+    /// <param name="sendFailed">The command could not be sent, so there is nothing to wait for.</param>
+    /// <returns>How the restart ended.</returns>
+    public RestartResult EndRestart(PendingRestart restart, bool sendFailed = false)
+    {
+        ArgumentNullException.ThrowIfNull(restart);
+        lock (_lock)
+        {
+            if (!restart.Completion.IsCompleted)
+            {
+                var unrequested = sendFailed ? RestartResult.SendFailed : RestartResult.NoRequest;
+                Finish(restart, restart.Requested ? RestartResult.NotReported : unrequested);
+            }
+
+            return restart.Completion.Result;
+        }
+    }
+
+    public bool IsRestarting(SessionKey session)
+    {
+        lock (_lock)
+        {
+            return _restarts.ContainsKey(session);
         }
     }
 
@@ -311,11 +386,16 @@ public sealed class ReservationAllocator
         _stops.Remove((request.Session, null));
         _stopAll.Remove(request.Session);
         var expiresAt = now + Max(_settings.Grace, AllocatorSettings.PendingTimeout);
+        // The first request after a restart command; further ones are ordinary ones again.
+        var restart = _restarts.TryGetValue(request.Session, out var pending) && !pending.Requested && pending.ItemId == request.ItemId
+            ? pending
+            : null;
+        var replacedPlay = restart?.OldPlaySessionId;
 
         if (_entries.TryGetValue(request.Session, out var existing))
         {
             // An inactive stream holds nothing and an unknown limit is none to keep, so asking again is a new allocation.
-            if (existing.Info.ItemId == request.ItemId && existing.Info.LimitBps is { } kept && !existing.StopRequested
+            if (restart is null && existing.Info.ItemId == request.ItemId && existing.Info.LimitBps is { } kept && !existing.StopRequested
                 && existing.Info.State != ReservationState.Inactive)
             {
                 // A taken over stream reserved what it sent then; after a new request it may send up to its limit.
@@ -330,6 +410,11 @@ public sealed class ReservationAllocator
                 existing.Reason = ReleaseReason.Expired;
                 existing.PlaySessionId = null;   // the next play has a new one
                 return new AcquireResult(AcquireOutcome.Reused, existing.Info.LimitBps, existing.Info);
+            }
+
+            if (restart is not null && existing.Info.ItemId == request.ItemId)
+            {
+                replacedPlay = existing.PlaySessionId ?? replacedPlay;
             }
 
             Remove(existing, ReleaseReason.Replaced, now, released);
@@ -352,7 +437,15 @@ public sealed class ReservationAllocator
             ReservationState.Pending,
             reason,
             available);
-        _entries[request.Session] = new Entry(info);
+        var entry = new Entry(info);
+        if (restart is not null)
+        {
+            restart.Requested = true;
+            entry.AwaitsNewPlay = true;
+            entry.ReplacedPlay = replacedPlay;
+        }
+
+        _entries[request.Session] = entry;
         Interlocked.Increment(ref _version);
         return new AcquireResult(AcquireOutcome.Granted, info.LimitBps, info);
     }
@@ -445,6 +538,18 @@ public sealed class ReservationAllocator
 
     private static bool IsOtherPlay(string? known, string? reported) =>
         known is not null && reported is not null && known != reported;
+
+    // Whether a report belongs to the play that a restart replaced; it may arrive even after the new one has reported.
+    // Until the new play has reported, only a start or another id than the replaced one tells the two apart.
+    private static bool IsReplacedPlay(Entry entry, string? playSessionId, bool started) =>
+        (playSessionId is not null && playSessionId == entry.ReplacedPlay)
+        || (entry.AwaitsNewPlay && !started && !IsOtherPlay(entry.ReplacedPlay, playSessionId));
+
+    private void Finish(PendingRestart restart, RestartResult result)
+    {
+        _restarts.Remove(restart.Session);
+        restart.Complete(result);
+    }
 
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
 
@@ -650,6 +755,15 @@ public sealed class ReservationAllocator
 
         /// <summary>Of the play that was last confirmed; null = unknown.</summary>
         public string? PlaySessionId { get; set; }
+
+        /// <summary>
+        /// Granted for a restart whose new play has not reported yet. It stays after the restart has ended, as the client
+        /// may be late. A client that plays on under the old id keeps it set; the reconciliation then tracks the stream.
+        /// </summary>
+        public bool AwaitsNewPlay { get; set; }
+
+        /// <summary>The play a restart replaced, whose late reports are ignored; null = none or unknown.</summary>
+        public string? ReplacedPlay { get; set; }
 
         /// <summary>What the stream reserves while it is not inactive.</summary>
         public long FullReservedBps { get; set; }

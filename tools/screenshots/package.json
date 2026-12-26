@@ -5,7 +5,8 @@
     "node": ">=22.2"
   },
   "scripts": {
-    "images": "node capture.mjs"
+    "images": "node capture.mjs",
+    "check": "node check-page.mjs"
   },
   "devDependencies": {
     "@fontsource/noto-sans": "5.3.1",

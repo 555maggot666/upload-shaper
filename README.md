@@ -34,7 +34,10 @@ limit for remote playback:
 - Optionally reads a measured upload value, so that other traffic on your
   connection counts too.
 - Has a bandwidth saver that switches to fixed low limits.
-- Can stop the active remote streams with one button.
+- Can restart active remote streams, all at once or one by one: playback
+  continues at the same position with a new stream limit. Not every app can do
+  that, see [restart streams](docs/how-it-works.md#restart-streams).
+- Can stop active remote streams, all at once or one by one.
 - Releases the bandwidth of streams that stay paused.
 - Shows streams, downloads and the use of your upload on its settings page.
 
@@ -46,7 +49,7 @@ Downloads share the budget, one user is unlimited:
 
 On a phone, with the bandwidth saver on:
 
-<img src="docs/images/phone.png" width="300" alt="Status page on a phone: upload bar and a stream limited to 2.5 Mbps by the bandwidth saver">
+<img src="docs/images/phone.png" width="300" alt="Status page on a phone: upload bar and a stream limited to 2.5 Mbps by the bandwidth saver, with Restart and Stop buttons">
 
 ## Example
 
@@ -103,7 +106,9 @@ All settings are described in [configuration](docs/configuration.md).
 
 ## Limitations
 
-- A running stream cannot be changed. It gets one limit when it starts.
+- The limit of a running stream cannot be changed in place. A new one needs a
+  restart of the playback, which interrupts it for a few seconds and does not
+  work with every app.
 - Direct Play is not throttled. A limit only takes effect when Jellyfin
   transcodes because of it.
 - Live TV is not supported: do not expect a limit for it.
@@ -114,7 +119,8 @@ All settings are described in [configuration](docs/configuration.md).
 Verified on one real server (Jellyfin 12.2): LAN downloads are not throttled; two remote downloads share the budget equally; switching the
 bandwidth saver on or off acts on running downloads at once and on new streams; "Stop active streams"; a paused stream releases its bandwidth
 after the timeout and reserves it again on resume. Not yet observed on a real server, only covered by automated tests: taking over streams
-that were already running; users with unlimited downloads.
+that were already running; users with unlimited downloads. **Restart is not yet verified on a real server**, and neither is stopping a
+single stream from its card.
 
 ## FAQ
 

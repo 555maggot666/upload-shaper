@@ -17,7 +17,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<ReservationService>();
         serviceCollection.AddSingleton<IJellyfinLookup, JellyfinLookup>();
         serviceCollection.AddSingleton<IStatusLookup, StatusLookup>();
-        serviceCollection.AddSingleton<StreamStopper>();
+        serviceCollection.AddSingleton<StreamControl>();
         serviceCollection.Configure<MvcOptions>(options => options.Filters.Add<PlaybackInfoLimitFilter>());
         serviceCollection.AddHostedService<ReservationSweepService>();
 

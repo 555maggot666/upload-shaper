@@ -6,8 +6,9 @@ See also: [How it works](how-it-works.md), [Upload measurement](upload-measureme
 
 Dashboard → Plugins → **Upload Shaper**. From top to bottom the page shows:
 
-- the **Bandwidth saver** switch and the **Stop active streams** button. Both act without "Save", see
-  [Bandwidth saver](how-it-works.md#bandwidth-saver) and [Stop active streams](how-it-works.md#stop-active-streams).
+- the **Bandwidth saver** switch and the **Restart active streams** and **Stop active streams** buttons; every stream card has
+  its own **Restart** and **Stop** buttons. All of them act without "Save", see [Bandwidth saver](how-it-works.md#bandwidth-saver),
+  [Restart streams](how-it-works.md#restart-streams) and [Stop active streams](how-it-works.md#stop-active-streams).
 - configuration errors and warnings about [Jellyfin limits](how-it-works.md#jellyfin-limits).
 - **Active streams**: one bar showing how the upload is used (streams, downloads, other upload, free, safety reserve), the
   download budget and its reason, the state of the [measurement](upload-measurement.md#measurement-states) and one card per

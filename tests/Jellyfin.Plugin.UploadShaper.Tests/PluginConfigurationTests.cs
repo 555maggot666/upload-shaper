@@ -532,7 +532,7 @@ public sealed class PluginConfigurationTests : IDisposable
         Plays(session, 1);
         _sessions.OnStop = _ => Task.CompletedTask;
 
-        await Stopper(reservations).StopAsync(Guid.NewGuid());
+        await Control(reservations).StopAsync(Guid.NewGuid());
         _time.Advance(TimeSpan.FromSeconds(29));
         Plays(session, 1);
         reservations.Sweep(service.PlayingSessions);
@@ -555,7 +555,7 @@ public sealed class PluginConfigurationTests : IDisposable
         Plays(session, 1);
         _sessions.Start!(null, Report(session, 1));
 
-        await Stopper(reservations).StopAsync(Guid.NewGuid());
+        await Control(reservations).StopAsync(Guid.NewGuid());
         _sessions.Stopped!(null, Stop(session, 1));
         Assert.Empty(reservations.Snapshot()!.Reservations);
 
@@ -618,6 +618,26 @@ public sealed class PluginConfigurationTests : IDisposable
         Assert.InRange(playing[T.Sess(3)].PausedSince!.Value, before, DateTimeOffset.UtcNow);
     }
 
+    [Fact]
+    public async Task A_restart_is_told_apart_by_whether_a_report_is_a_start()
+    {
+        var (service, reservations) = await Run();
+        using var running = service;
+        var session = _sessions.Add(1);
+        var request = T.Req(1);
+        reservations.Acquire(request);
+        // The old play session id is unknown, so only a start event can confirm.
+        var restart = reservations.BeginRestart(request.Session, request.ItemId)!;
+        reservations.Acquire(request);
+
+        _sessions.Progress!(null, Report(session, 1, "new"));
+        Assert.True(reservations.IsRestarting(request.Session));
+
+        _sessions.Start!(null, Report(session, 1, "new"));
+        Assert.False(reservations.IsRestarting(request.Session));
+        Assert.Equal(RestartResult.Confirmed, await restart.Completion);
+    }
+
     private ReservationSweepService Sweeper(ReservationService reservations, ILogger<ReservationSweepService>? log = null) =>
         new(reservations, _sessions.Manager, _lookup, log ?? NullLogger<ReservationSweepService>.Instance);
 
@@ -637,8 +657,8 @@ public sealed class PluginConfigurationTests : IDisposable
         }
     }
 
-    private StreamStopper Stopper(ReservationService reservations) =>
-        new(_sessions.Manager, _lookup, reservations, NullLogger<StreamStopper>.Instance, TimeSpan.Zero);
+    private StreamControl Control(ReservationService reservations) =>
+        new(_sessions.Manager, _lookup, reservations, NullLogger<StreamControl>.Instance, TimeSpan.Zero);
 
     /// <summary>A started plugin and sweep service on <see cref="_sessions"/>; events and sweeps come from the test.</summary>
     private async Task<(ReservationSweepService Service, ReservationService Reservations)> Run(

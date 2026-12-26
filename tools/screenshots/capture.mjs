@@ -1,11 +1,11 @@
 // Renders the README screenshots, the catalogue image and the social preview into docs/images/.
 // Source: the UI harness (mock data only). Run with "npm run images"; see README.md.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { recompress } from './png.mjs';
+import { startServer } from './server.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const OUT = path.join(ROOT, 'docs/images');
@@ -21,6 +21,7 @@ const CARDS = '#us-status li.us-stream';
 
 // from: section scrolled below the header (default: top of the page); to: element the image ends with (without it, the
 // image is one screen of the given height).
+// after: space below that element, if the next card is closer than the margin.
 // footer: sticky bar at the bottom of the screen; the image gets its height on top, so that it covers nothing.
 // ready: element that shows the data has arrived.
 const SHOTS = [
@@ -30,8 +31,8 @@ const SHOTS = [
   { file: 'stream-states.png', scenario: 'showcase-paused', width: 1280, from: STATUS, to: STATUS },
   // Below 900 px there is no side navigation; the image ends with the list of unlimited users.
   { file: 'settings.png', scenario: 'showcase-settings', width: 760, from: SETTINGS, to: '#us-dl-users-list', footer: '.us-actions', ready: '#us-dl-users-list li' },
-  // One phone screen: the status box and the first card.
-  { file: 'phone.png', scenario: 'showcase-phone', width: 390, height: 844, from: STATUS },
+  // On a phone: the status box and the first card with its buttons.
+  { file: 'phone.png', scenario: 'showcase-phone', width: 390, from: STATUS, to: CARDS, after: 8 },
 ];
 const BANNERS = [
   { file: 'catalog.png', width: 1280, height: 720, scale: 1.5 },   // 1920x1080
@@ -50,23 +51,6 @@ async function fontCss() {
   return faces.join('\n');
 }
 const FONT_CSS = await fontCss();
-
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg' };
-
-// Read-only static server for the repository, limited to the file types above.
-async function serve(req, res) {
-  try {
-    const file = path.join(ROOT, decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
-    const type = TYPES[path.extname(file)];
-    if (!type || !file.startsWith(ROOT)) { throw new Error('not served'); }
-    const body = await readFile(file);
-    res.writeHead(200, { 'Content-Type': type });
-    res.end(body);
-  } catch {
-    res.writeHead(404);
-    res.end();
-  }
-}
 
 // Returns what is wrong with the visible part of the page (empty = fine).
 function inspect() {
@@ -133,13 +117,13 @@ async function render(browser, origin, shot) {
     }, WEIGHTS);
 
     if (shot.scenario) {
-      const { scrollY, height } = await page.evaluate(({ from, to, footer, margin }) => {
+      const { scrollY, height } = await page.evaluate(({ from, to, footer, margin, after }) => {
         const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
         const header = rect('.hx-header').bottom;
         const scrollY = from ? Math.round(rect(from).top + window.scrollY - header) - margin : 0;
-        const below = margin + (footer ? rect(footer).height : 0);
+        const below = after + (footer ? rect(footer).height : 0);
         return { scrollY, height: to ? Math.ceil(rect(to).bottom + window.scrollY - scrollY + below) : innerHeight };
-      }, { from: shot.from, to: shot.to, footer: shot.footer, margin: MARGIN });
+      }, { from: shot.from, to: shot.to, footer: shot.footer, margin: MARGIN, after: shot.after ?? MARGIN });
       await page.setViewportSize({ width: shot.width, height });
       const reached = await page.evaluate((y) => { window.scrollTo({ top: y, behavior: 'instant' }); return window.scrollY; }, scrollY);
       if (Math.abs(reached - scrollY) > 1) { throw new Error(`page too short to scroll to ${scrollY}px (got ${reached}px)`); }
@@ -156,9 +140,8 @@ async function render(browser, origin, shot) {
   }
 }
 
-const server = createServer(serve);
-await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-const origin = `http://127.0.0.1:${server.address().port}`;
+const server = await startServer();
+const { origin } = server;
 let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
